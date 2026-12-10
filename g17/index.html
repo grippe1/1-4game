@@ -1,0 +1,1542 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TV 점프 - 코우미의 브라우저 게임</title>
+  <style>
+    /* 기본 여백과 박스 모델 초기화 */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    :root {
+      --bg-dark: #0d1021;
+      --panel-bg: rgba(20, 26, 52, 0.92);
+      --accent: #00f5d4;
+      --accent-pink: #ff4d8d;
+      --accent-yellow: #ffd166;
+      --text-main: #f8f9fa;
+      --text-sub: #a5b1d2;
+      --border-glow: rgba(0, 245, 212, 0.35);
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at top, #1b2248 0%, var(--bg-dark) 70%);
+      color: var(--text-main);
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 전체 게임 앱 컨테이너 (PC & 모바일 반응형) */
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      max-width: 540px;
+      max-height: 920px;
+      display: flex;
+      flex-direction: column;
+      background: #121731;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), 0 0 0 1px var(--border-glow);
+      overflow: hidden;
+    }
+
+    /* 가로 화면이나 넓은 태블릿에서도 깔끔하게 보이도록 보정 */
+    @media (min-width: 541px) and (min-height: 600px) {
+      #app {
+        height: 94vh;
+        border-radius: 20px;
+      }
+    }
+
+    /* 상단 HUD (점수, 목숨, 스테이지, 조작 안내, 소리 버튼) */
+    header.hud {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 10px;
+      padding: 10px 14px;
+      background: rgba(11, 15, 33, 0.88);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .stat-badge {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 5px 10px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .stat-badge span.value {
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-badge.lives span.value {
+      color: var(--accent-pink);
+      letter-spacing: 1px;
+    }
+
+    .stat-badge.stage span.value {
+      color: var(--accent-yellow);
+    }
+
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      padding: 5px 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .controls-hint {
+      width: 100%;
+      font-size: 0.74rem;
+      color: var(--text-sub);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 2px;
+    }
+
+    /* 캔버스 영역 */
+    .canvas-wrapper {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    canvas#gameCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    /* 화면 흔들림 효과 */
+    .shake {
+      animation: screenShake 0.28s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    @keyframes screenShake {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      20% { transform: translate3d(-7px, 4px, 0); }
+      40% { transform: translate3d(7px, -5px, 0); }
+      60% { transform: translate3d(-5px, -3px, 0); }
+      80% { transform: translate3d(5px, 3px, 0); }
+    }
+
+    /* 모바일/터치용 하단 컨트롤 바 */
+    .touch-controls {
+      position: relative;
+      z-index: 10;
+      display: none;
+      grid-template-columns: 1fr 1fr 1.2fr;
+      gap: 8px;
+      padding: 8px 12px 12px;
+      background: rgba(11, 15, 33, 0.92);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* 터치 기기이거나 좁은 화면에서 터치 버튼 표시 */
+    @media (hover: none), (max-width: 768px) {
+      .touch-controls {
+        display: grid;
+      }
+    }
+
+    .touch-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: var(--text-main);
+      border-radius: 14px;
+      padding: 12px 0;
+      font-size: 1.05rem;
+      font-weight: 800;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform 0.08s ease, background 0.12s ease;
+    }
+
+    .touch-btn:active,
+    .touch-btn.active {
+      background: rgba(0, 245, 212, 0.25);
+      border-color: var(--accent);
+      transform: scale(0.96);
+    }
+
+    .touch-btn.jump-btn {
+      background: rgba(255, 77, 141, 0.2);
+      border-color: rgba(255, 77, 141, 0.55);
+      color: #ffd6e6;
+    }
+
+    /* 오버레이 화면 (시작 화면 / 게임 오버 화면) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(9, 13, 28, 0.84);
+      backdrop-filter: blur(6px);
+      overflow-y: auto;
+    }
+
+    .overlay.active {
+      display: flex;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--panel-bg);
+      border: 1px solid var(--border-glow);
+      border-radius: 20px;
+      padding: 20px 18px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+      text-align: center;
+    }
+
+    .title-badge {
+      display: inline-block;
+      background: rgba(0, 245, 212, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(0, 245, 212, 0.4);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    h1.game-title {
+      font-size: 2rem;
+      font-weight: 900;
+      letter-spacing: -0.5px;
+      margin-bottom: 6px;
+      background: linear-gradient(90deg, var(--accent), var(--accent-yellow), var(--accent-pink));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      font-size: 0.88rem;
+      color: var(--text-sub);
+      line-height: 1.45;
+      margin-bottom: 14px;
+    }
+
+    .rule-box {
+      text-align: left;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      font-size: 0.83rem;
+      line-height: 1.55;
+      color: #dce3f7;
+    }
+
+    .rule-box li {
+      list-style: none;
+      margin-bottom: 4px;
+    }
+
+    .primary-btn {
+      width: 100%;
+      background: linear-gradient(135deg, var(--accent), #00bbf9);
+      color: #081020;
+      border: none;
+      border-radius: 14px;
+      padding: 13px 18px;
+      font-size: 1rem;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0, 245, 212, 0.3);
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .primary-btn:hover:not(:disabled) {
+      filter: brightness(1.06);
+    }
+
+    .primary-btn:active:not(:disabled) {
+      transform: scale(0.98);
+    }
+
+    .primary-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .secondary-btn {
+      width: 100%;
+      margin-top: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      padding: 11px 16px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* 랭킹 섹션 */
+    .ranking-box {
+      margin-top: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 12px;
+      text-align: left;
+    }
+
+    .ranking-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 0.88rem;
+      font-weight: 800;
+      color: var(--accent-yellow);
+    }
+
+    .ranking-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 96px;
+    }
+
+    .rank-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(0, 0, 0, 0.25);
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 0.86rem;
+    }
+
+    .rank-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .rank-medal {
+      font-size: 1.05rem;
+      flex-shrink: 0;
+    }
+
+    .rank-name {
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .rank-score {
+      font-weight: 900;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      margin-left: 8px;
+      flex-shrink: 0;
+    }
+
+    .rank-empty, .rank-status {
+      text-align: center;
+      color: var(--text-sub);
+      font-size: 0.82rem;
+      padding: 18px 8px;
+    }
+
+    /* 닉네임 입력 폼 */
+    .save-form {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .nickname-input {
+      flex: 1;
+      min-width: 0;
+      background: rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--text-main);
+      outline: none;
+    }
+
+    .nickname-input:focus {
+      border-color: var(--accent);
+    }
+
+    .save-btn {
+      background: var(--accent-yellow);
+      color: #16192b;
+      border: none;
+      border-radius: 12px;
+      padding: 0 14px;
+      font-size: 0.88rem;
+      font-weight: 900;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .save-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .feedback-msg {
+      margin-top: 6px;
+      font-size: 0.78rem;
+      min-height: 18px;
+      color: var(--accent);
+      text-align: left;
+    }
+
+    .feedback-msg.error {
+      color: #ff758f;
+    }
+
+    .final-score-box {
+      background: rgba(0, 245, 212, 0.08);
+      border: 1px solid rgba(0, 245, 212, 0.25);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .final-score-label {
+      font-size: 0.78rem;
+      color: var(--text-sub);
+    }
+
+    .final-score-value {
+      font-size: 1.8rem;
+      font-weight: 900;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- 상단 상태 표시줄(HUD) -->
+    <header class="hud">
+      <div class="hud-group">
+        <div class="stat-badge">점수 <span class="value" id="hudScore">0</span></div>
+        <div class="stat-badge lives">목숨 <span class="value" id="hudLives">♥♥♥</span></div>
+        <div class="stat-badge stage">채널 <span class="value" id="hudStage">1</span></div>
+      </div>
+      <button type="button" class="icon-btn" id="soundToggleBtn" aria-label="효과음 켜기/끄기">🔊 소리 ON</button>
+      <div class="controls-hint">
+        <span>PC: ← → 이동, 스페이스/↑ 점프(2단 점프 가능!)</span>
+        <span>모바일: 아래 버튼 또는 화면 터치</span>
+      </div>
+    </header>
+
+    <!-- 게임 화면 캔버스 -->
+    <div class="canvas-wrapper" id="canvasWrapper">
+      <canvas id="gameCanvas"></canvas>
+
+      <!-- 시작 화면 -->
+      <div class="overlay active" id="startOverlay">
+        <div class="card">
+          <div class="title-badge">코우미의 아케이드 점프</div>
+          <h1 class="game-title">📺 TV 점프!</h1>
+          <p class="subtitle">
+            공중에 떠 있는 TV 화면 발판을 타고 위로 올라가며<br />
+            신호 별(★)을 모으고 지지직 노이즈를 피하세요!
+          </p>
+          <ul class="rule-box">
+            <li>📺 <strong>TV 발판 착지:</strong> 발판을 밟을 때마다 점수가 오르고 높이가 올라가요! (스프링 발판은 초고속 점프!)</li>
+            <li>⚡ <strong>2단 점프:</strong> 공중에서도 한 번 더 점프할 수 있어요.</li>
+            <li>💥 <strong>주의:</strong> 붉은 노이즈/번개 드론에 닿거나 아래로 떨어지면 목숨이 줄어들어요 (목숨 3개).</li>
+          </ul>
+          <button type="button" class="primary-btn" id="startGameBtn">게임 시작하기</button>
+
+          <div class="ranking-box">
+            <div class="ranking-header">
+              <span>🏆 실시간 TOP 3 랭킹</span>
+              <button type="button" class="icon-btn" id="refreshStartRankBtn">새로고침</button>
+            </div>
+            <div class="ranking-list" id="startRankingList">
+              <div class="rank-status">랭킹을 불러오는 중...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 게임 오버 화면 -->
+      <div class="overlay" id="gameOverOverlay">
+        <div class="card">
+          <div class="title-badge" style="background: rgba(255,77,141,0.16); color: #ff85b3; border-color: rgba(255,77,141,0.45);">
+            NO SIGNAL · GAME OVER
+          </div>
+          <h2 class="game-title" style="font-size: 1.65rem;">방송이 중단되었어요!</h2>
+
+          <div class="final-score-box">
+            <div class="final-score-label">이번 판 최종 점수 (도달 채널 <span id="finalStageText">1</span>)</div>
+            <div class="final-score-value" id="finalScoreText">0</div>
+          </div>
+
+          <div class="save-form">
+            <input
+              type="text"
+              id="nicknameInput"
+              class="nickname-input"
+              maxlength="6"
+              placeholder="닉네임 (2~6자, 한/영/숫자)"
+              autocomplete="off"
+            />
+            <button type="button" class="save-btn" id="saveRankBtn">기록 등록하기</button>
+          </div>
+          <div class="feedback-msg" id="saveFeedback"></div>
+
+          <div class="ranking-box">
+            <div class="ranking-header">
+              <span>🏆 실시간 TOP 3 랭킹</span>
+              <button type="button" class="icon-btn" id="refreshOverRankBtn">새로고침</button>
+            </div>
+            <div class="ranking-list" id="overRankingList">
+              <div class="rank-status">랭킹을 불러오는 중...</div>
+            </div>
+          </div>
+
+          <button type="button" class="primary-btn" id="restartGameBtn" style="margin-top: 14px;">다시 도전하기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 스마트폰/터치용 조작 버튼 -->
+    <div class="touch-controls">
+      <button type="button" class="touch-btn" id="btnLeft">◀ 왼쪽</button>
+      <button type="button" class="touch-btn" id="btnRight">오른쪽 ▶</button>
+      <button type="button" class="touch-btn jump-btn" id="btnJump">▲ 점프</button>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. Firebase 실시간 TOP 3 랭킹 설정
+       - 친구들과 게임 이름이 같아도 랭킹이 섞이지 않도록 고유 방 ID를 고정합니다.
+       - Date.now()나 Math.random()을 쓰지 않고 아래 문자열을 그대로 유지합니다.
+       ========================================================================= */
+    const FIREBASE_DB_URL = "https://top3-278a0-default-rtdb.firebaseio.com";
+    const GAME_ROOM_ID = "tv_jump_k7m2x9";
+    const RANKING_ENDPOINT = `${FIREBASE_DB_URL}/${GAME_ROOM_ID}/top3.json`;
+
+    // HTML 특수문자 이스케이프 (닉네임에 <script>나 HTML 태그가 들어와도 실행되지 않게 방어)
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // 닉네임 유효성 검사 (2~6글자, 한글/영문/숫자만 허용)
+    function validateNickname(raw) {
+      const trimmed = raw.trim();
+      if (trimmed.length < 2 || trimmed.length > 6) {
+        return { ok: false, message: "닉네임은 2~6글자로 입력해 주세요." };
+      }
+      if (!/^[가-힣a-zA-Z0-9]+$/.test(trimmed)) {
+        return { ok: false, message: "한글, 영어, 숫자만 사용할 수 있어요." };
+      }
+      return { ok: true, value: trimmed };
+    }
+
+    // 서버에서 TOP 3 배열 가져오기
+    async function fetchTop3() {
+      const res = await fetch(RANKING_ENDPOINT, { cache: "no-store" });
+      if (!res.ok) {
+        throw new Error(`서버 응답 오류 (${res.status})`);
+      }
+      const data = await res.json();
+      if (!Array.isArray(data)) {
+        return [];
+      }
+      return data
+        .filter((item) => item && typeof item.nickname === "string" && typeof item.score === "number")
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3);
+    }
+
+    // 기존 TOP 3를 GET으로 읽은 뒤 새 점수를 합쳐 정렬 후 상위 3개만 PUT으로 저장
+    async function saveRanking(nickname, score) {
+      const currentTop3 = await fetchTop3();
+      const merged = [
+        ...currentTop3,
+        {
+          nickname: nickname,
+          score: Math.max(0, Math.floor(score)),
+          updatedAt: Date.now()
+        }
+      ]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3);
+
+      const putRes = await fetch(RANKING_ENDPOINT, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(merged)
+      });
+
+      if (!putRes.ok) {
+        throw new Error(`랭킹 저장 실패 (${putRes.status})`);
+      }
+      return merged;
+    }
+
+    // TOP 3 랭킹 화면 렌더링 (1등 🥇, 2등 🥈, 3등 🥉)
+    function renderRankingList(containerEl, list) {
+      const medals = ["🥇", "🥈", "🥉"];
+      if (!list || list.length === 0) {
+        containerEl.innerHTML = `<div class="rank-empty">아직 등록된 기록이 없어요. 첫 1등에 도전해 보세요!</div>`;
+        return;
+      }
+
+      containerEl.innerHTML = list
+        .slice(0, 3)
+        .map((entry, idx) => {
+          const safeName = escapeHtml(entry.nickname);
+          const safeScore = Number(entry.score || 0).toLocaleString("ko-KR");
+          return `
+            <div class="rank-row">
+              <div class="rank-left">
+                <span class="rank-medal">${medals[idx] || "🏅"}</span>
+                <span class="rank-name">${safeName}</span>
+              </div>
+              <span class="rank-score">${safeScore}점</span>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    async function loadAndShowRankings() {
+      const startEl = document.getElementById("startRankingList");
+      const overEl = document.getElementById("overRankingList");
+      startEl.innerHTML = `<div class="rank-status">랭킹을 불러오는 중...</div>`;
+      overEl.innerHTML = `<div class="rank-status">랭킹을 불러오는 중...</div>`;
+
+      try {
+        const top3 = await fetchTop3();
+        renderRankingList(startEl, top3);
+        renderRankingList(overEl, top3);
+      } catch (err) {
+        const msg = `<div class="rank-status">랭킹을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</div>`;
+        startEl.innerHTML = msg;
+        overEl.innerHTML = msg;
+      }
+    }
+
+    /* =========================================================================
+       2. 간단한 레트로 효과음 생성기 (Web Audio API - 외부 파일 불필요)
+       ========================================================================= */
+    const SoundFX = (() => {
+      let ctx = null;
+      let enabled = true;
+
+      function ensureCtx() {
+        if (!enabled) return null;
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === "suspended") {
+          ctx.resume().catch(() => {});
+        }
+        return ctx;
+      }
+
+      function playTone(freq, endFreq, duration, type = "square", gainVal = 0.08) {
+        const audio = ensureCtx();
+        if (!audio) return;
+        const now = audio.currentTime;
+        const osc = audio.createOscillator();
+        const gain = audio.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+        }
+        gain.gain.setValueAtTime(gainVal, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(audio.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      return {
+        toggle() {
+          enabled = !enabled;
+          return enabled;
+        },
+        isEnabled() {
+          return enabled;
+        },
+        jump(isDouble = false) {
+          playTone(isDouble ? 360 : 240, isDouble ? 680 : 460, 0.13, "square", 0.06);
+        },
+        spring() {
+          playTone(280, 920, 0.22, "sawtooth", 0.08);
+        },
+        star() {
+          playTone(660, 990, 0.12, "triangle", 0.09);
+        },
+        hit() {
+          playTone(190, 65, 0.25, "sawtooth", 0.11);
+        },
+        gameOver() {
+          playTone(320, 110, 0.45, "triangle", 0.1);
+        }
+      };
+    })();
+
+    /* =========================================================================
+       3. 게임 상태 및 캔버스 초기화
+       ========================================================================= */
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const canvasWrapper = document.getElementById("canvasWrapper");
+
+    const hudScoreEl = document.getElementById("hudScore");
+    const hudLivesEl = document.getElementById("hudLives");
+    const hudStageEl = document.getElementById("hudStage");
+
+    const startOverlay = document.getElementById("startOverlay");
+    const gameOverOverlay = document.getElementById("gameOverOverlay");
+    const finalScoreText = document.getElementById("finalScoreText");
+    const finalStageText = document.getElementById("finalStageText");
+    const nicknameInput = document.getElementById("nicknameInput");
+    const saveRankBtn = document.getElementById("saveRankBtn");
+    const saveFeedback = document.getElementById("saveFeedback");
+
+    // 논리적 게임 좌표 크기 (반응형으로 캔버스에 맞춰 스케일링)
+    const GAME_W = 420;
+    const GAME_H = 680;
+    let dpr = 1;
+
+    function resizeCanvas() {
+      const rect = canvasWrapper.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    // 게임 변수
+    let gameState = "START"; // "START" | "PLAYING" | "GAMEOVER"
+    let score = 0;
+    let maxHeightScore = 0;
+    let bonusScore = 0;
+    let lives = 3;
+    let stage = 1;
+    let isSavingScore = false;
+    let hasSubmittedThisRun = false;
+
+    // 플레이어(미니 브라운관 TV 캐릭터)
+    const player = {
+      x: GAME_W / 2 - 20,
+      y: GAME_H - 140,
+      w: 40,
+      h: 36,
+      vx: 0,
+      vy: 0,
+      jumpsLeft: 2,
+      invulnTimer: 0, // 충돌 후 무적 깜빡임 시간(초)
+      facing: 1
+    };
+
+    // 발판, 별 아이템, 노이즈 드론, 점수 팝업, 파티클
+    let platforms = [];
+    let stars = [];
+    let hazards = [];
+    let popups = [];
+    let particles = [];
+
+    // 입력 상태
+    const keys = { left: false, right: false };
+
+    function updateHud() {
+      hudScoreEl.textContent = Math.floor(score).toLocaleString("ko-KR");
+      hudLivesEl.textContent = lives > 0 ? "♥".repeat(lives) : "♡";
+      hudStageEl.textContent = String(stage);
+    }
+
+    function triggerShake() {
+      canvasWrapper.classList.remove("shake");
+      void canvasWrapper.offsetWidth; // 리플로우로 애니메이션 재시작
+      canvasWrapper.classList.add("shake");
+    }
+
+    function spawnPopup(x, y, text, color = "#ffd166") {
+      popups.push({
+        x,
+        y,
+        text,
+        color,
+        life: 0.85,
+        maxLife: 0.85
+      });
+    }
+
+    function spawnParticles(x, y, color, count = 10) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const speed = 60 + Math.random() * 140;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 40,
+          size: 3 + Math.random() * 4,
+          color,
+          life: 0.45 + Math.random() * 0.25
+        });
+      }
+    }
+
+    // 발판 생성 (일반 TV 발판, 좌우 이동 발판, 스프링 발판)
+    function createPlatform(y, forceNormal = false) {
+      const w = 78 + Math.random() * 26;
+      const x = 18 + Math.random() * (GAME_W - w - 36);
+      let type = "normal";
+
+      if (!forceNormal) {
+        const r = Math.random();
+        if (r < 0.15) {
+          type = "spring";
+        } else if (r < 0.15 + Math.min(0.45, 0.18 + stage * 0.03)) {
+          type = "moving";
+        }
+      }
+
+      const plat = {
+        x,
+        y,
+        w,
+        h: 16,
+        type,
+        vx: type === "moving" ? (Math.random() < 0.5 ? -1 : 1) * (75 + stage * 12) : 0,
+        channel: Math.floor(Math.random() * 99) + 1
+      };
+
+      // 발판 위에 신호 별(★) 생성 확률
+      if (!forceNormal && Math.random() < 0.42) {
+        stars.push({
+          x: x + w / 2,
+          y: y - 24,
+          r: 11,
+          collected: false,
+          bobPhase: Math.random() * Math.PI * 2
+        });
+      }
+
+      return plat;
+    }
+
+    // 노이즈/번개 장애물 생성 (채널 2 이상부터 점점 등장)
+    function createHazard(y) {
+      const fromLeft = Math.random() < 0.5;
+      hazards.push({
+        x: fromLeft ? -24 : GAME_W + 24,
+        y,
+        w: 32,
+        h: 24,
+        vx: (fromLeft ? 1 : -1) * (95 + stage * 16),
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function initWorld() {
+      score = 0;
+      maxHeightScore = 0;
+      bonusScore = 0;
+      lives = 3;
+      stage = 1;
+      hasSubmittedThisRun = false;
+      saveFeedback.textContent = "";
+      saveFeedback.classList.remove("error");
+      saveRankBtn.disabled = false;
+
+      platforms = [];
+      stars = [];
+      hazards = [];
+      popups = [];
+      particles = [];
+
+      // 시작 바닥 발판
+      platforms.push({
+        x: 30,
+        y: GAME_H - 70,
+        w: GAME_W - 60,
+        h: 18,
+        type: "normal",
+        vx: 0,
+        channel: 1
+      });
+
+      // 위로 올라가며 발판 배치
+      let currY = GAME_H - 155;
+      while (currY > -80) {
+        platforms.push(createPlatform(currY, false));
+        currY -= 78 + Math.random() * 22;
+      }
+
+      player.x = GAME_W / 2 - player.w / 2;
+      player.y = GAME_H - 130;
+      player.vx = 0;
+      player.vy = -560;
+      player.jumpsLeft = 2;
+      player.invulnTimer = 0;
+      player.facing = 1;
+
+      updateHud();
+    }
+
+    function startGame() {
+      initWorld();
+      gameState = "PLAYING";
+      startOverlay.classList.remove("active");
+      gameOverOverlay.classList.remove("active");
+      SoundFX.jump(false);
+    }
+
+    function triggerGameOver() {
+      if (gameState === "GAMEOVER") return;
+      gameState = "GAMEOVER";
+      lives = 0;
+      updateHud();
+      SoundFX.gameOver();
+      triggerShake();
+
+      finalScoreText.textContent = Math.floor(score).toLocaleString("ko-KR");
+      finalStageText.textContent = String(stage);
+      gameOverOverlay.classList.add("active");
+      loadAndShowRankings();
+    }
+
+    // 점프 실행 (지상/발판 착지 시 1단, 공중에서 1회 추가 2단 점프)
+    function performJump(boostMultiplier = 1) {
+      if (gameState !== "PLAYING") return;
+
+      if (player.jumpsLeft > 0) {
+        const isSecondJump = player.jumpsLeft === 1 && boostMultiplier === 1;
+        player.vy = -610 * boostMultiplier;
+        player.jumpsLeft -= 1;
+        SoundFX.jump(isSecondJump);
+
+        if (isSecondJump) {
+          spawnParticles(player.x + player.w / 2, player.y + player.h, "#00f5d4", 8);
+          spawnPopup(player.x + player.w / 2, player.y - 8, "2단 점프!", "#00f5d4");
+        }
+      }
+    }
+
+    function takeDamage(reasonText) {
+      if (player.invulnTimer > 0 || gameState !== "PLAYING") return;
+
+      lives -= 1;
+      player.invulnTimer = 1.35; // 1.35초간 무적 깜빡임
+      updateHud();
+      SoundFX.hit();
+      triggerShake();
+      spawnParticles(player.x + player.w / 2, player.y + player.h / 2, "#ff4d8d", 14);
+      spawnPopup(player.x + player.w / 2, player.y - 12, reasonText || "노이즈 충돌!", "#ff4d8d");
+
+      if (lives <= 0) {
+        triggerGameOver();
+      }
+    }
+
+    /* =========================================================================
+       4. 게임 루프 업데이트 (물리, 카메라 스크롤, 충돌 판정)
+       ========================================================================= */
+    function updateGame(dt) {
+      if (gameState !== "PLAYING") return;
+
+      // 무적 깜빡임 타이머 감소
+      if (player.invulnTimer > 0) {
+        player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+      }
+
+      // 좌우 이동 처리
+      const moveSpeed = 290;
+      if (keys.left && !keys.right) {
+        player.vx = -moveSpeed;
+        player.facing = -1;
+      } else if (keys.right && !keys.left) {
+        player.vx = moveSpeed;
+        player.facing = 1;
+      } else {
+        player.vx *= Math.pow(0.001, dt);
+        if (Math.abs(player.vx) < 4) player.vx = 0;
+      }
+
+      player.x += player.vx * dt;
+
+      // 화면 좌우 워프(끝으로 나가면 반대편에서 등장 - 아케이드 점프의 재미!)
+      if (player.x + player.w < 0) {
+        player.x = GAME_W;
+      } else if (player.x > GAME_W) {
+        player.x = -player.w;
+      }
+
+      // 중력 적용 및 낙하
+      const prevBottom = player.y + player.h;
+      const gravity = 1420;
+      player.vy += gravity * dt;
+      player.y += player.vy * dt;
+      const currBottom = player.y + player.h;
+
+      // 이동 발판 업데이트
+      for (const p of platforms) {
+        if (p.type === "moving") {
+          p.x += p.vx * dt;
+          if (p.x <= 12) {
+            p.x = 12;
+            p.vx = Math.abs(p.vx);
+          } else if (p.x + p.w >= GAME_W - 12) {
+            p.x = GAME_W - 12 - p.w;
+            p.vx = -Math.abs(p.vx);
+          }
+        }
+      }
+
+      // 아래로 떨어지는 중일 때 TV 발판 착지 판정
+      if (player.vy > 0) {
+        for (const p of platforms) {
+          const withinX = player.x + player.w - 6 > p.x && player.x + 6 < p.x + p.w;
+          const crossedTop = prevBottom <= p.y + 8 && currBottom >= p.y;
+          if (withinX && crossedTop) {
+            player.y = p.y - player.h;
+            player.jumpsLeft = 2;
+
+            if (p.type === "spring") {
+              player.vy = -880;
+              player.jumpsLeft = 1;
+              bonusScore += 30;
+              SoundFX.spring();
+              spawnParticles(p.x + p.w / 2, p.y, "#ffd166", 12);
+              spawnPopup(p.x + p.w / 2, p.y - 14, "스프링 +30!", "#ffd166");
+            } else {
+              player.vy = -610;
+              bonusScore += 10;
+              SoundFX.jump(false);
+              spawnParticles(p.x + p.w / 2, p.y, "#00f5d4", 5);
+              spawnPopup(p.x + p.w / 2, p.y - 10, `CH.${p.channel} +10`, "#a5f3fc");
+            }
+            break;
+          }
+        }
+      }
+
+      // 플레이어가 화면 중앙(y < GAME_H * 0.42)보다 높이 올라가면 카메라 스크롤!
+      const scrollThreshold = GAME_H * 0.42;
+      if (player.y < scrollThreshold) {
+        const dy = scrollThreshold - player.y;
+        player.y = scrollThreshold;
+
+        maxHeightScore += dy * 0.35;
+
+        for (const p of platforms) p.y += dy;
+        for (const s of stars) s.y += dy;
+        for (const h of hazards) h.y += dy;
+        for (const pop of popups) pop.y += dy;
+
+        // 화면 위로 올라갈수록 새 발판 생성
+        let highestY = GAME_H;
+        for (const p of platforms) {
+          if (p.y < highestY) highestY = p.y;
+        }
+        while (highestY > -60) {
+          highestY -= 76 + Math.min(34, stage * 3) + Math.random() * 18;
+          platforms.push(createPlatform(highestY, false));
+
+          // 스테이지가 오를수록 노이즈 드론 스폰
+          if (stage >= 2 && Math.random() < Math.min(0.45, 0.14 + stage * 0.04)) {
+            createHazard(highestY - 26);
+          }
+        }
+      }
+
+      // 화면 아래로 벗어난 발판/별/장애물 정리
+      platforms = platforms.filter((p) => p.y < GAME_H + 50);
+      stars = stars.filter((s) => !s.collected && s.y < GAME_H + 50);
+      hazards = hazards.filter((h) => h.y < GAME_H + 60 && h.x > -80 && h.x < GAME_W + 80);
+
+      // 별 아이템 획득 판정
+      const pCenterX = player.x + player.w / 2;
+      const pCenterY = player.y + player.h / 2;
+      for (const s of stars) {
+        s.bobPhase += dt * 5;
+        const bobY = s.y + Math.sin(s.bobPhase) * 4;
+        const dx = pCenterX - s.x;
+        const dy = pCenterY - bobY;
+        if (dx * dx + dy * dy < (s.r + 20) * (s.r + 20)) {
+          s.collected = true;
+          bonusScore += 50;
+          SoundFX.star();
+          spawnParticles(s.x, bobY, "#ffd166", 10);
+          spawnPopup(s.x, bobY - 10, "신호 ★ +50!", "#ffd166");
+        }
+      }
+
+      // 노이즈 드론 이동 및 충돌 판정
+      for (const h of hazards) {
+        h.x += h.vx * dt;
+        h.phase += dt * 7;
+        const hy = h.y + Math.sin(h.phase) * 6;
+
+        const hitX = Math.abs(pCenterX - h.x) < (player.w * 0.42 + h.w * 0.42);
+        const hitY = Math.abs(pCenterY - hy) < (player.h * 0.42 + h.h * 0.42);
+        if (hitX && hitY) {
+          takeDamage("노이즈 -1 ♥");
+        }
+      }
+
+      // 화면 바닥으로 추락 시 목숨 차감 및 구조 점프
+      if (player.y > GAME_H + 12) {
+        if (lives > 1) {
+          lives -= 1;
+          player.invulnTimer = 1.4;
+          player.x = GAME_W / 2 - player.w / 2;
+          player.y = GAME_H * 0.55;
+          player.vy = -660;
+          player.jumpsLeft = 2;
+          // 안전한 발판 하나를 아래에 깔아줌
+          platforms.push({
+            x: player.x - 24,
+            y: player.y + 70,
+            w: 96,
+            h: 16,
+            type: "normal",
+            vx: 0,
+            channel: stage
+          });
+          updateHud();
+          SoundFX.hit();
+          triggerShake();
+          spawnPopup(player.x + player.w / 2, player.y, "비상 채널 복구! -1 ♥", "#ff4d8d");
+        } else {
+          triggerGameOver();
+          return;
+        }
+      }
+
+      // 점수 및 채널(스테이지) 계산
+      score = Math.floor(maxHeightScore + bonusScore);
+      const newStage = Math.min(99, Math.floor(score / 350) + 1);
+      if (newStage > stage) {
+        stage = newStage;
+        spawnPopup(GAME_W / 2, 110, `📺 채널 ${stage} 돌파!`, "#00f5d4");
+      }
+      updateHud();
+
+      // 팝업 & 파티클 업데이트
+      for (const pop of popups) {
+        pop.y -= 36 * dt;
+        pop.life -= dt;
+      }
+      popups = popups.filter((pop) => pop.life > 0);
+
+      for (const pt of particles) {
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 260 * dt;
+        pt.life -= dt;
+      }
+      particles = particles.filter((pt) => pt.life > 0);
+    }
+
+    /* =========================================================================
+       5. 캔버스 렌더링 (브라운관 TV 캐릭터, TV 발판, 별, 노이즈 드론)
+       ========================================================================= */
+    function drawGame() {
+      ctx.save();
+      const scaleX = canvas.width / GAME_W;
+      const scaleY = canvas.height / GAME_H;
+      ctx.scale(scaleX, scaleY);
+
+      // 배경 그리드 & 스캔라인
+      ctx.fillStyle = "#10152c";
+      ctx.fillRect(0, 0, GAME_W, GAME_H);
+
+      ctx.strokeStyle = "rgba(0, 245, 212, 0.05)";
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx <= GAME_W; gx += 35) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, GAME_H);
+        ctx.stroke();
+      }
+      for (let gy = 0; gy <= GAME_H; gy += 35) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(GAME_W, gy);
+        ctx.stroke();
+      }
+
+      // TV 발판 그리기
+      for (const p of platforms) {
+        ctx.save();
+        // 발판 본체
+        ctx.fillStyle = p.type === "spring" ? "#ffd166" : p.type === "moving" ? "#72efdd" : "#3a86ff";
+        ctx.beginPath();
+        ctx.roundRect(p.x, p.y, p.w, p.h, 6);
+        ctx.fill();
+
+        // 발판 테두리 & TV 화면 느낌
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // 스프링 발판이면 위에 스프링 표시
+        if (p.type === "spring") {
+          ctx.fillStyle = "#ff4d8d";
+          ctx.fillRect(p.x + p.w / 2 - 12, p.y - 6, 24, 6);
+        }
+
+        // 채널 번호 텍스트
+        ctx.fillStyle = "#081020";
+        ctx.font = "bold 10px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(`CH.${p.channel}`, p.x + p.w / 2, p.y + p.h / 2 + 0.5);
+        ctx.restore();
+      }
+
+      // 신호 별(★) 그리기
+      for (const s of stars) {
+        if (s.collected) continue;
+        const bobY = s.y + Math.sin(s.bobPhase) * 4;
+        ctx.save();
+        ctx.translate(s.x, bobY);
+        ctx.fillStyle = "#ffd166";
+        ctx.strokeStyle = "#fff3b0";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let i = 0; i < 5; i++) {
+          const outerAngle = (i * Math.PI * 2) / 5 - Math.PI / 2;
+          const innerAngle = outerAngle + Math.PI / 5;
+          const ox = Math.cos(outerAngle) * s.r;
+          const oy = Math.sin(outerAngle) * s.r;
+          const ix = Math.cos(innerAngle) * (s.r * 0.46);
+          const iy = Math.sin(innerAngle) * (s.r * 0.46);
+          if (i === 0) ctx.moveTo(ox, oy);
+          else ctx.lineTo(ox, oy);
+          ctx.lineTo(ix, iy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 노이즈 드론 장애물 그리기
+      for (const h of hazards) {
+        const hy = h.y + Math.sin(h.phase) * 6;
+        ctx.save();
+        ctx.translate(h.x, hy);
+        ctx.fillStyle = "#ff2a6d";
+        ctx.strokeStyle = "#ff9ebb";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-h.w / 2, -h.h / 2, h.w, h.h, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // 번개 / 노이즈 눈 표시
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("⚡", 0, 1);
+        ctx.restore();
+      }
+
+      // 플레이어 (귀여운 미니 TV 캐릭터) 그리기 - 무적일 때는 깜빡임
+      const blinkSkip = player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0;
+      if (!blinkSkip) {
+        ctx.save();
+        const px = player.x;
+        const py = player.y;
+
+        // TV 안테나 두 개
+        ctx.strokeStyle = "#00f5d4";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(px + player.w * 0.35, py);
+        ctx.lineTo(px + player.w * 0.15, py - 12);
+        ctx.moveTo(px + player.w * 0.65, py);
+        ctx.lineTo(px + player.w * 0.85, py - 12);
+        ctx.stroke();
+
+        // TV 외곽선
+        ctx.fillStyle = "#e2e8f0";
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(px, py, player.w, player.h, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // TV 스크린
+        ctx.fillStyle = "#0b132b";
+        ctx.beginPath();
+        ctx.roundRect(px + 4, py + 4, player.w - 14, player.h - 8, 5);
+        ctx.fill();
+
+        // 스크린 속 눈
+        const eyeOffsetX = player.facing * 2.5;
+        ctx.fillStyle = "#00f5d4";
+        ctx.beginPath();
+        ctx.arc(px + 12 + eyeOffsetX, py + 17, 3.2, 0, Math.PI * 2);
+        ctx.arc(px + 22 + eyeOffsetX, py + 17, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 우측 채널 다이얼 버튼
+        ctx.fillStyle = "#ff4d8d";
+        ctx.beginPath();
+        ctx.arc(px + player.w - 6.5, py + 12, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffd166";
+        ctx.beginPath();
+        ctx.arc(px + player.w - 6.5, py + 23, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // 파티클 그리기
+      for (const pt of particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, pt.life * 2));
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+        ctx.restore();
+      }
+
+      // 점수 팝업 그리기
+      for (const pop of popups) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, pop.life / pop.maxLife));
+        ctx.fillStyle = pop.color;
+        ctx.font = "900 13px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(pop.text, pop.x, pop.y);
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    // 메인 애니메이션 프레임 루프
+    let lastTime = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      updateGame(dt);
+      drawGame();
+
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+
+    /* =========================================================================
+       6. 이벤트 리스너 (키보드, 터치, 버튼, 랭킹 등록)
+       ========================================================================= */
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+        keys.left = true;
+      } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+        keys.right = true;
+      } else if (e.code === "Space" || e.key === "ArrowUp" || e.key === "w" || e.key === "W") {
+        if (gameState === "PLAYING") {
+          e.preventDefault();
+          if (!e.repeat) {
+            performJump(1);
+          }
+        }
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+        keys.left = false;
+      } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+        keys.right = false;
+      }
+    });
+
+    // 모바일 버튼 조작
+    function bindHoldButton(btnEl, keyName) {
+      const setOn = (ev) => {
+        ev.preventDefault();
+        keys[keyName] = true;
+        btnEl.classList.add("active");
+      };
+      const setOff = (ev) => {
+        ev.preventDefault();
+        keys[keyName] = false;
+        btnEl.classList.remove("active");
+      };
+      btnEl.addEventListener("pointerdown", setOn);
+      btnEl.addEventListener("pointerup", setOff);
+      btnEl.addEventListener("pointercancel", setOff);
+      btnEl.addEventListener("pointerleave", setOff);
+    }
+
+    bindHoldButton(document.getElementById("btnLeft"), "left");
+    bindHoldButton(document.getElementById("btnRight"), "right");
+
+    const btnJump = document.getElementById("btnJump");
+    btnJump.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      btnJump.classList.add("active");
+      performJump(1);
+    });
+    btnJump.addEventListener("pointerup", () => btnJump.classList.remove("active"));
+    btnJump.addEventListener("pointercancel", () => btnJump.classList.remove("active"));
+    btnJump.addEventListener("pointerleave", () => btnJump.classList.remove("active"));
+
+    // 캔버스 직접 터치: 왼쪽/오른쪽 이동 + 점프
+    canvas.addEventListener("pointerdown", (ev) => {
+      if (gameState !== "PLAYING") return;
+      const rect = canvas.getBoundingClientRect();
+      const relX = (ev.clientX - rect.left) / rect.width;
+      if (relX < 0.35) {
+        keys.left = true;
+      } else if (relX > 0.65) {
+        keys.right = true;
+      }
+      performJump(1);
+    });
+
+    canvas.addEventListener("pointerup", () => {
+      keys.left = false;
+      keys.right = false;
+    });
+    canvas.addEventListener("pointercancel", () => {
+      keys.left = false;
+      keys.right = false;
+    });
+
+    // 소리 토글 버튼
+    const soundToggleBtn = document.getElementById("soundToggleBtn");
+    soundToggleBtn.addEventListener("click", () => {
+      const nowOn = SoundFX.toggle();
+      soundToggleBtn.textContent = nowOn ? "🔊 소리 ON" : "🔇 소리 OFF";
+    });
+
+    // 시작 / 재시작 버튼
+    document.getElementById("startGameBtn").addEventListener("click", startGame);
+    document.getElementById("restartGameBtn").addEventListener("click", startGame);
+
+    // 랭킹 새로고침 버튼
+    document.getElementById("refreshStartRankBtn").addEventListener("click", loadAndShowRankings);
+    document.getElementById("refreshOverRankBtn").addEventListener("click", loadAndShowRankings);
+
+    // 기록 등록하기 (중복 클릭 방지 + 유효성 검사 + TOP 3 저장)
+    saveRankBtn.addEventListener("click", async () => {
+      if (isSavingScore || hasSubmittedThisRun) return;
+
+      const check = validateNickname(nicknameInput.value);
+      if (!check.ok) {
+        saveFeedback.textContent = check.message;
+        saveFeedback.classList.add("error");
+        nicknameInput.focus();
+        return;
+      }
+
+      isSavingScore = true;
+      saveRankBtn.disabled = true;
+      saveRankBtn.textContent = "저장 중...";
+      saveFeedback.textContent = "TOP 3 랭킹에 기록을 반영하고 있어요...";
+      saveFeedback.classList.remove("error");
+
+      try {
+        const updatedTop3 = await saveRanking(check.value, score);
+        hasSubmittedThisRun = true;
+        renderRankingList(document.getElementById("overRankingList"), updatedTop3);
+        renderRankingList(document.getElementById("startRankingList"), updatedTop3);
+        saveFeedback.textContent = "등록 완료! TOP 3 랭킹이 업데이트되었어요.";
+        saveRankBtn.textContent = "등록 완료";
+      } catch (err) {
+        isSavingScore = false;
+        saveRankBtn.disabled = false;
+        saveRankBtn.textContent = "기록 등록하기";
+        saveFeedback.textContent = "저장에 실패했어요. 잠시 후 다시 눌러 주세요.";
+        saveFeedback.classList.add("error");
+      } finally {
+        isSavingScore = false;
+      }
+    });
+
+    // Enter 키로도 기록 등록 가능
+    nicknameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        saveRankBtn.click();
+      }
+    });
+
+    // 첫 접속 시 TOP 3 랭킹 미리 불러오기
+    loadAndShowRankings();
+  </script>
+</body>
+</html>

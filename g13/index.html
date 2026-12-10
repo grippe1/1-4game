@@ -1,0 +1,184 @@
+# 발로란트 스타일 5vs5 전술 슈터 (pygame)  -  pip install pygame  /  python valorant_like.py
+# 조작: WASD/방향키 이동, 마우스 조준, 좌클릭 사격, E 꾹 누르기(스파이크 설치/해체), 사망 시 SPACE 빨리감기, ESC 종료
+import pygame, math, random, sys
+pygame.init()
+W, H = 960, 640
+scr = pygame.display.set_mode((W, H), pygame.RESIZABLE | pygame.SCALED)
+pygame.display.set_caption("Spike Rush - Blue vs Red")
+clock = pygame.time.Clock()
+F = pygame.font.SysFont("malgungothic,applegothic,nanumgothic,arial", 20)
+FB = pygame.font.SysFont("malgungothic,applegothic,nanumgothic,arial", 44, bold=True)
+
+WALLS = [pygame.Rect(*r) for r in [(400,250,40,140),(250,90,40,170),(250,380,40,170),
+         (560,170,40,110),(560,360,40,110),(120,290,60,60),(760,290,40,60)]]
+SITES = [pygame.Rect(690,90,110,110), pygame.Rect(690,440,110,110)]
+SPAWN = {"A": (60, 320), "D": (890, 320)}
+COL = {"B": (70, 140, 255), "R": (255, 80, 80)}
+WIN_ROUNDS, HALF, ROUND_T, SPIKE_T, PLANT_T, DEFUSE_T = 13, 12, 70, 30, 3, 4
+
+def blocked(x, y, r=9):
+    b = pygame.Rect(x - r, y - r, 2 * r, 2 * r)
+    return b.collidelist(WALLS) >= 0 or x < r or y < r or x > W - r or y > H - r
+
+def los(a, b):
+    d = math.dist(a, b); n = int(d // 8) + 1
+    for i in range(1, n):
+        t = i / n
+        if any(w.collidepoint(a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t) for w in WALLS): return False
+    return True
+
+class U:
+    def __init__(s, team, role, idx, human=False):
+        s.team, s.role, s.human, s.idx = team, role, idx, human
+        sx, sy = SPAWN[role]; s.x = sx + (idx % 2) * 30 + random.randint(-5, 5); s.y = sy + (idx - 2) * 45
+        s.hp, s.cd, s.ang, s.prog, s.alive = 100, random.random(), 0.0, 0.0, True
+        s.site = random.choice(SITES); s.strafe = random.choice((-1, 1)); s.stuck = 0
+    def move(s, dx, dy, sp, dt):
+        nx, ny = s.x + dx * sp * dt, s.y + dy * sp * dt
+        if not blocked(nx, s.y): s.x = nx
+        else: s.stuck += dt
+        if not blocked(s.x, ny): s.y = ny
+        else: s.stuck += dt
+
+class Game:
+    def __init__(s):
+        s.score = {"B": 0, "R": 0}; s.r = 0; s.over = None; s.new_round()
+    def attackers(s): return "B" if s.r < HALF else "R"          # 12라운드 후 공수교대
+    def new_round(s):
+        a = s.attackers(); s.units = []
+        for t in "BR":
+            role = "A" if t == a else "D"
+            for i in range(5): s.units.append(U(t, role, i, human=(t == "B" and i == 2)))
+        s.me = next(u for u in s.units if u.human)
+        s.state, s.t, s.planted, s.spike = "intro", 3.0, False, None
+        s.timer, s.fx, s.msg = ROUND_T, [], ""
+    def end_round(s, winner, why):
+        s.score[winner] += 1; s.msg = f"{'블루' if winner=='B' else '레드'}팀 승리 - {why}"
+        s.state, s.t = "end", 3.5
+    def shoot(s, u, tgt, acc):
+        ang = math.atan2(tgt.y - u.y, tgt.x - u.x) + random.gauss(0, acc)
+        ex, ey = u.x + math.cos(ang) * 420, u.y + math.sin(ang) * 420
+        best, bd = None, 1e9
+        for e in s.units:
+            if e.alive and e.team != u.team:
+                px, py = e.x - u.x, e.y - u.y; proj = px*math.cos(ang) + py*math.sin(ang)
+                if 0 < proj < 420 and abs(-px*math.sin(ang) + py*math.cos(ang)) < 11 and proj < bd and los((u.x,u.y),(e.x,e.y)):
+                    best, bd = e, proj
+        if best: best.hp -= 26; ex, ey = best.x, best.y; best.alive = best.hp > 0
+        else:
+            for i in range(0, 420, 8):
+                if blocked(u.x + math.cos(ang)*i, u.y + math.sin(ang)*i, 1): ex, ey = u.x + math.cos(ang)*i, u.y + math.sin(ang)*i; break
+        s.fx.append([u.x, u.y, ex, ey, 0.08, COL[u.team]])
+    def ai(s, u, dt):
+        foes = [e for e in s.units if e.alive and e.team != u.team]
+        vis = [e for e in foes if math.dist((u.x,u.y),(e.x,e.y)) < 330 and los((u.x,u.y),(e.x,e.y))]
+        atk = u.role == "A"
+        if vis:
+            e = min(vis, key=lambda e: math.dist((u.x,u.y),(e.x,e.y))); u.ang = math.atan2(e.y-u.y, e.x-u.x)
+            if random.random() < dt * 0.8: u.strafe *= -1
+            u.move(-math.sin(u.ang)*u.strafe, math.cos(u.ang)*u.strafe, 70, dt); u.prog = 0
+            u.cd -= dt
+            if u.cd <= 0: u.cd = random.uniform(.45, .8); s.shoot(u, e, 0.13)
+            return
+        if atk:
+            tgt = s.spike if s.planted else (u.site.centerx, u.site.centery)
+            inside = u.site.collidepoint(u.x, u.y)
+            if not s.planted and inside:
+                u.prog += dt
+                if u.prog >= PLANT_T: s.planted, s.spike, s.timer, s.state = True, (u.x, u.y), SPIKE_T, "planted"; u.prog = 0
+                return
+            if s.planted and math.dist((u.x,u.y), s.spike) < 90: return
+        else:
+            if s.planted:
+                tgt = s.spike
+                if math.dist((u.x,u.y), tgt) < 24:
+                    u.prog += dt
+                    if u.prog >= DEFUSE_T: s.end_round(u.team, "스파이크 해체"); 
+                    return
+            else:
+                tgt = (u.site.centerx + 30, u.site.centery)
+                if math.dist((u.x,u.y), tgt) < 40: return
+        u.prog = 0; a = math.atan2(tgt[1]-u.y, tgt[0]-u.x)
+        if u.stuck > .3: a += random.choice((-1.4, 1.4)); u.stuck = max(0, u.stuck - .35)
+        u.ang = a; u.move(math.cos(a), math.sin(a), 95, dt)
+    def update(s, dt):
+        if s.state == "intro":
+            s.t -= dt
+            if s.t <= 0: s.state = "play"
+            return
+        if s.state == "end":
+            s.t -= dt
+            if s.t <= 0:
+                if max(s.score.values()) >= WIN_ROUNDS: s.over = "B" if s.score["B"] > s.score["R"] else "R"
+                else: s.r += 1; s.new_round()
+            return
+        s.timer -= dt; me = s.me
+        if me.alive:
+            k = pygame.key.get_pressed(); mx, my = pygame.mouse.get_pos()
+            me.ang = math.atan2(my - me.y, mx - me.x)
+            dx = (k[pygame.K_d] or k[pygame.K_RIGHT]) - (k[pygame.K_a] or k[pygame.K_LEFT])
+            dy = (k[pygame.K_s] or k[pygame.K_DOWN]) - (k[pygame.K_w] or k[pygame.K_UP])
+            if dx or dy: n = math.hypot(dx, dy); me.move(dx/n, dy/n, 130, dt)
+            me.cd -= dt
+            if pygame.mouse.get_pressed()[0] and me.cd <= 0:
+                me.cd = .16; tgt = type("T", (), {"x": mx, "y": my})(); s.shoot(me, tgt, 0.03)
+            me.prog = me.prog + dt if k[pygame.K_e] and ((me.role=="A" and not s.planted and any(z.collidepoint(me.x,me.y) for z in SITES)) or
+                       (me.role=="D" and s.planted and math.dist((me.x,me.y), s.spike) < 28)) else 0
+            if me.role == "A" and not s.planted and me.prog >= PLANT_T:
+                s.planted, s.spike, s.timer, s.state, me.prog = True, (me.x, me.y), SPIKE_T, "planted", 0
+            if me.role == "D" and s.planted and me.prog >= DEFUSE_T: s.end_round(me.team, "스파이크 해체"); return
+        for u in s.units:
+            if u.alive and not u.human: s.ai(u, dt)
+            if s.state == "end": return
+        for f in s.fx: f[4] -= dt
+        s.fx = [f for f in s.fx if f[4] > 0]
+        atk = s.attackers(); df = "R" if atk == "B" else "B"
+        al = lambda t: any(u.alive and u.team == t for u in s.units)
+        if not al(df): s.end_round(atk, "수비팀 전멸")
+        elif not al(atk) and not s.planted: s.end_round(df, "공격팀 전멸")
+        elif s.planted and s.timer <= 0: s.end_round(atk, "스파이크 폭발")
+        elif not s.planted and s.timer <= 0: s.end_round(df, "시간 초과")
+    def draw(s):
+        scr.fill((24, 26, 34))
+        for i, z in enumerate(SITES):
+            pygame.draw.rect(scr, (60, 55, 30), z); pygame.draw.rect(scr, (230, 200, 80), z, 2)
+            scr.blit(F.render("AB"[i], True, (230, 200, 80)), (z.x + 5, z.y + 3))
+        for w in WALLS: pygame.draw.rect(scr, (90, 96, 112), w)
+        if s.spike:
+            blink = int(s.timer * 4) % 2 == 0
+            pygame.draw.circle(scr, (255, 60, 60) if blink else (120, 20, 20), (int(s.spike[0]), int(s.spike[1])), 9)
+        for f in s.fx: pygame.draw.line(scr, f[5], (f[0], f[1]), (f[2], f[3]), 2)
+        for u in s.units:
+            if not u.alive:
+                pygame.draw.line(scr, (80, 80, 80), (u.x-7, u.y-7), (u.x+7, u.y+7), 2); pygame.draw.line(scr, (80, 80, 80), (u.x+7, u.y-7), (u.x-7, u.y+7), 2); continue
+            if u.team != s.me.team and s.me.alive and not los((s.me.x, s.me.y), (u.x, u.y)): continue  # 시야 밖 적은 숨김
+            pygame.draw.circle(scr, COL[u.team], (int(u.x), int(u.y)), 10)
+            if u.human: pygame.draw.circle(scr, (255, 255, 255), (int(u.x), int(u.y)), 12, 2)
+            pygame.draw.line(scr, (255,255,255), (u.x, u.y), (u.x + math.cos(u.ang)*16, u.y + math.sin(u.ang)*16), 3)
+            pygame.draw.rect(scr, (60,0,0), (u.x-10, u.y-18, 20, 3)); pygame.draw.rect(scr, (80,220,90), (u.x-10, u.y-18, 20*max(u.hp,0)/100, 3))
+        me = s.me
+        side = "공격(스파이크 설치)" if me.role == "A" else "수비(스파이크 해체)"
+        scr.blit(F.render(f"BLUE {s.score['B']}  :  {s.score['R']} RED   |  라운드 {s.r+1}  |  {side}", True, (255,255,255)), (12, 8))
+        tm = F.render(f"{max(0,int(s.timer))}s" + ("  SPIKE!" if s.planted else ""), True, (255,90,90) if s.planted else (255,255,255)); scr.blit(tm, (W-tm.get_width()-12, 8))
+        scr.blit(F.render(f"HP {max(0,me.hp)}" if me.alive else "사망 - 다음 라운드까지 대기 (SPACE 빨리감기)", True, (120,230,140) if me.alive else (255,120,120)), (12, H-30))
+        if me.prog > 0:
+            need = PLANT_T if me.role == "A" else DEFUSE_T
+            pygame.draw.rect(scr, (40,40,40), (W//2-80, H-60, 160, 14)); pygame.draw.rect(scr, (240,200,60), (W//2-80, H-60, 160*min(1, me.prog/need), 14))
+        if s.state == "intro": msg = f"라운드 {s.r+1} 시작 {int(s.t)+1}"
+        elif s.state == "end": msg = s.msg
+        else: msg = ""
+        if s.over: msg = f"{'블루' if s.over=='B' else '레드'}팀 매치 승리!  ENTER: 재시작"
+        if msg:
+            t = FB.render(msg, True, (255, 255, 255)); scr.blit(t, ((W-t.get_width())//2, 250))
+        pygame.display.flip()
+
+g = Game()
+while True:
+    dt = min(clock.tick(60) / 1000, .05)
+    for e in pygame.event.get():
+        if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE): pygame.quit(); sys.exit()
+        if e.type == pygame.KEYDOWN and e.key == pygame.K_RETURN and g.over: g = Game()
+    if not g.over:
+        steps = 3 if (not g.me.alive and pygame.key.get_pressed()[pygame.K_SPACE]) else 1
+        for _ in range(steps): g.update(dt)
+    g.draw()

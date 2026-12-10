@@ -1,0 +1,1628 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>네온 블래스트 테트리스 - 코우미 아케이드</title>
+  <style>
+    /* =========================================
+       1. 기본 스타일 및 네온 아케이드 테마
+       ========================================= */
+    :root {
+      --bg-dark: #090d1a;
+      --bg-panel: rgba(18, 26, 48, 0.88);
+      --border-glow: rgba(94, 234, 212, 0.35);
+      --text-main: #f8fafc;
+      --text-sub: #94a3b8;
+      --accent-cyan: #22d3ee;
+      --accent-pink: #f472b6;
+      --accent-yellow: #facc15;
+      --accent-green: #4ade80;
+      --accent-red: #fb7185;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      background: radial-gradient(circle at top, #152238 0%, var(--bg-dark) 70%);
+      color: var(--text-main);
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow-x: hidden;
+    }
+
+    /* 화면 흔들림 애니메이션 (폭탄 폭발 / 착지 / 충돌 등) */
+    @keyframes shakeAnim {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      20% { transform: translate(-5px, 3px) rotate(-0.6deg); }
+      40% { transform: translate(5px, -3px) rotate(0.6deg); }
+      60% { transform: translate(-4px, -2px) rotate(-0.4deg); }
+      80% { transform: translate(4px, 2px) rotate(0.4deg); }
+    }
+
+    .shake {
+      animation: shakeAnim 0.24s ease-in-out;
+    }
+
+    /* 전체 앱 컨테이너 */
+    .app-container {
+      width: 100%;
+      max-width: 920px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* 상단 타이틀 바 */
+    .top-header {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-glow);
+      border-radius: 16px;
+      padding: 10px 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    .game-title {
+      font-size: clamp(1.05rem, 3.2vw, 1.5rem);
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      background: linear-gradient(90deg, var(--accent-cyan), var(--accent-pink), var(--accent-yellow));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin: 0;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .mini-btn {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      padding: 6px 12px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .mini-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .mini-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* 메인 게임 레이아웃 (PC: 좌측 정보 + 중앙 보드 + 우측 정보 / 모바일: 세로 배치) */
+    .game-layout {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 185px minmax(250px, 340px) 185px;
+      gap: 14px;
+      justify-content: center;
+      align-items: start;
+    }
+
+    .side-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-glow);
+      border-radius: 16px;
+      padding: 12px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    .card-label {
+      font-size: 0.78rem;
+      color: var(--text-sub);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+
+    .stat-value {
+      font-size: 1.45rem;
+      font-weight: 900;
+      color: var(--accent-cyan);
+      line-height: 1.2;
+    }
+
+    .stat-value.pink { color: var(--accent-pink); }
+    .stat-value.yellow { color: var(--accent-yellow); }
+    .stat-value.green { color: var(--accent-green); }
+
+    .stat-sub {
+      font-size: 0.8rem;
+      color: var(--text-sub);
+      margin-top: 4px;
+    }
+
+    /* 목숨 하트 표시 */
+    .lives-row {
+      display: flex;
+      gap: 6px;
+      font-size: 1.35rem;
+      margin-top: 2px;
+    }
+
+    .heart-lost {
+      opacity: 0.25;
+      filter: grayscale(1);
+    }
+
+    /* 다음 블록 미니 캔버스 */
+    #nextCanvas {
+      display: block;
+      margin: 4px auto 0;
+      background: rgba(6, 10, 20, 0.85);
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* 조작 안내 리스트 */
+    .guide-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+    }
+
+    .guide-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .key-badge {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 6px;
+      padding: 2px 6px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--accent-yellow);
+      white-space: nowrap;
+    }
+
+    /* 중앙 게임 보드 래퍼 */
+    .board-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 10 / 20;
+      background: rgba(5, 9, 18, 0.94);
+      border: 2px solid rgba(34, 211, 238, 0.55);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 0 35px rgba(34, 211, 238, 0.18), inset 0 0 25px rgba(0, 0, 0, 0.7);
+      touch-action: none;
+    }
+
+    #gameCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 플로팅 점수 / 콤보 팝업 레이어 */
+    .popup-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 5;
+    }
+
+    .score-popup {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      font-weight: 900;
+      font-size: 1.05rem;
+      color: var(--accent-yellow);
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9), 0 0 12px rgba(250, 204, 21, 0.6);
+      white-space: nowrap;
+      animation: floatUpFade 0.95s ease-out forwards;
+    }
+
+    @keyframes floatUpFade {
+      0% {
+        opacity: 1;
+        transform: translate(-50%, 0) scale(0.85);
+      }
+      30% {
+        opacity: 1;
+        transform: translate(-50%, -18px) scale(1.08);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -52px) scale(0.95);
+      }
+    }
+
+    /* 화면 오버레이 (시작 / 일시정지 / 게임오버) */
+    .overlay-screen {
+      position: absolute;
+      inset: 0;
+      background: rgba(7, 11, 22, 0.88);
+      backdrop-filter: blur(5px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 18px;
+      text-align: center;
+      z-index: 10;
+      gap: 12px;
+    }
+
+    .overlay-screen.hidden {
+      display: none;
+    }
+
+    .overlay-title {
+      font-size: 1.65rem;
+      font-weight: 900;
+      margin: 0;
+      color: var(--text-main);
+    }
+
+    .overlay-desc {
+      font-size: 0.88rem;
+      color: #cbd5e1;
+      line-height: 1.5;
+      margin: 0;
+      max-width: 280px;
+    }
+
+    .primary-btn {
+      background: linear-gradient(135deg, var(--accent-cyan), #3b82f6);
+      color: #04101d;
+      border: none;
+      border-radius: 14px;
+      padding: 12px 22px;
+      font-size: 1rem;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(34, 211, 238, 0.35);
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .primary-btn:hover {
+      filter: brightness(1.08);
+    }
+
+    .primary-btn:active {
+      transform: scale(0.96);
+    }
+
+    .primary-btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+      filter: none;
+    }
+
+    /* 게임 오버 시 닉네임 입력 폼 */
+    .rank-submit-box {
+      width: 100%;
+      max-width: 270px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .nickname-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(34, 211, 238, 0.45);
+      background: rgba(5, 9, 18, 0.9);
+      color: var(--text-main);
+      font-size: 0.95rem;
+      font-weight: 700;
+      text-align: center;
+      outline: none;
+    }
+
+    .nickname-input:focus {
+      border-color: var(--accent-yellow);
+    }
+
+    .status-msg {
+      font-size: 0.78rem;
+      min-height: 18px;
+      color: var(--accent-green);
+      font-weight: 700;
+    }
+
+    .status-msg.error {
+      color: var(--accent-red);
+    }
+
+    /* TOP 3 랭킹 리스트 */
+    .ranking-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .rank-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.86rem;
+    }
+
+    .rank-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      overflow: hidden;
+    }
+
+    .rank-medal {
+      font-size: 1rem;
+      flex-shrink: 0;
+    }
+
+    .rank-nick {
+      font-weight: 800;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 82px;
+    }
+
+    .rank-score {
+      font-weight: 900;
+      color: var(--accent-yellow);
+      white-space: nowrap;
+    }
+
+    .rank-empty {
+      font-size: 0.8rem;
+      color: var(--text-sub);
+      text-align: center;
+      padding: 10px 4px;
+    }
+
+    /* 모바일 터치 컨트롤 패드 */
+    .touch-controls {
+      display: none;
+      width: 100%;
+      max-width: 420px;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .touch-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .touch-btn {
+      background: rgba(22, 33, 62, 0.92);
+      border: 1px solid rgba(34, 211, 238, 0.35);
+      border-radius: 14px;
+      color: var(--text-main);
+      font-size: 1.05rem;
+      font-weight: 800;
+      padding: 13px 6px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      transition: transform 0.08s ease, background 0.12s ease;
+    }
+
+    .touch-btn:active {
+      transform: scale(0.93);
+      background: rgba(34, 211, 238, 0.25);
+    }
+
+    .touch-btn.drop-btn {
+      background: linear-gradient(135deg, rgba(244, 114, 182, 0.35), rgba(250, 204, 21, 0.28));
+      border-color: var(--accent-pink);
+      color: var(--accent-yellow);
+    }
+
+    /* =========================================
+       2. 반응형 디자인 (태블릿 / 스마트폰)
+       ========================================= */
+    @media (max-width: 780px) {
+      body {
+        align-items: flex-start;
+      }
+
+      .app-container {
+        padding: 8px;
+        gap: 8px;
+      }
+
+      .game-layout {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      /* 모바일에서는 보드를 맨 위(또는 상단 2칸)에 배치해 한눈에 보이게 구성 */
+      .board-column {
+        grid-column: 1 / -1;
+        order: 1;
+        width: 100%;
+        max-width: 290px;
+        margin: 0 auto;
+      }
+
+      .left-panel {
+        order: 2;
+      }
+
+      .right-panel {
+        order: 3;
+      }
+
+      .touch-controls {
+        display: flex;
+        order: 4;
+      }
+
+      .card {
+        padding: 10px;
+        border-radius: 14px;
+      }
+
+      .stat-value {
+        font-size: 1.2rem;
+      }
+
+      .guide-card {
+        display: none;
+      }
+    }
+
+    /* 스마트폰 가로 모드 대응 */
+    @media (max-height: 520px) and (orientation: landscape) {
+      .app-container {
+        padding: 6px;
+      }
+      .touch-btn {
+        padding: 8px 4px;
+        font-size: 0.92rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container" id="appRoot">
+    <!-- 상단 헤더 -->
+    <header class="top-header">
+      <h1 class="game-title">⚡ 네온 블래스트 테트리스</h1>
+      <div class="header-actions">
+        <button type="button" class="mini-btn" id="pauseBtn">⏸ 일시정지</button>
+        <button type="button" class="mini-btn" id="restartTopBtn">🔄 다시하기</button>
+      </div>
+    </header>
+
+    <!-- 메인 3단 그리드 (좌측 스탯/목숨/다음블록, 중앙 보드, 우측 랭킹/조작법) -->
+    <main class="game-layout">
+      <!-- 좌측 패널 -->
+      <section class="side-panel left-panel">
+        <div class="card">
+          <div class="card-label">점수 & 콤보</div>
+          <div class="stat-value" id="scoreText">0</div>
+          <div class="stat-sub" id="comboText">콤보: x1</div>
+        </div>
+
+        <div class="card">
+          <div class="card-label">남은 목숨 (오버플로우 방어)</div>
+          <div class="lives-row" id="livesRow" aria-label="남은 목숨">
+            <span>❤️</span><span>❤️</span><span>❤️</span>
+          </div>
+          <div class="stat-sub" id="levelText">단계: Lv.1</div>
+        </div>
+
+        <div class="card">
+          <div class="card-label">다음 블록</div>
+          <canvas id="nextCanvas" width="110" height="90"></canvas>
+          <div class="stat-sub">💣 폭탄 블록은 주변을 파괴!</div>
+        </div>
+      </section>
+
+      <!-- 중앙 게임 보드 -->
+      <section class="board-column">
+        <div class="board-wrapper" id="boardWrapper">
+          <canvas id="gameCanvas" width="300" height="600"></canvas>
+          <div class="popup-layer" id="popupLayer"></div>
+
+          <!-- 시작 화면 오버레이 -->
+          <div class="overlay-screen" id="startScreen">
+            <h2 class="overlay-title">네온 블래스트 테트리스</h2>
+            <p class="overlay-desc">
+              줄을 채워 점수를 올리세요! ⭐<br />
+              가끔 등장하는 <strong>💣 폭탄 블록</strong>은 착지 시 주변 3×3 블록을 날려버려요.<br />
+              천장까지 차면 <strong>목숨 1개</strong>가 줄고 아랫줄이 정리됩니다!
+            </p>
+            <button type="button" class="primary-btn" id="startBtn">🎮 게임 시작하기</button>
+          </div>
+
+          <!-- 일시정지 화면 오버레이 -->
+          <div class="overlay-screen hidden" id="pauseScreen">
+            <h2 class="overlay-title">⏸ 일시정지</h2>
+            <p class="overlay-desc">잠시 쉬는 중! 준비되면 이어서 플레이하세요.</p>
+            <button type="button" class="primary-btn" id="resumeBtn">▶ 계속하기</button>
+          </div>
+
+          <!-- 게임 오버 화면 오버레이 -->
+          <div class="overlay-screen hidden" id="gameOverScreen">
+            <h2 class="overlay-title" style="color: var(--accent-pink);">💥 GAME OVER</h2>
+            <p class="overlay-desc" id="finalScoreSummary">최종 점수: 0점 (Lv.1)</p>
+
+            <div class="rank-submit-box" id="rankSubmitBox">
+              <input
+                type="text"
+                id="nicknameInput"
+                class="nickname-input"
+                maxlength="6"
+                placeholder="닉네임 (2~6자, 한/영/숫자)"
+                autocomplete="off"
+              />
+              <button type="button" class="primary-btn" id="saveRankBtn">🏆 기록 등록하기</button>
+              <div class="status-msg" id="rankStatusMsg"></div>
+            </div>
+
+            <button type="button" class="mini-btn" id="playAgainBtn" style="padding: 9px 16px;">
+              🔄 한 판 더 하기
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 우측 패널 -->
+      <section class="side-panel right-panel">
+        <div class="card">
+          <div class="card-label">🏆 실시간 TOP 3 랭킹</div>
+          <ul class="ranking-list" id="rankingList">
+            <li class="rank-empty">랭킹을 불러오는 중...</li>
+          </ul>
+        </div>
+
+        <div class="card guide-card">
+          <div class="card-label">조작 안내 (PC)</div>
+          <ul class="guide-list">
+            <li><span>좌우 이동</span><span class="key-badge">← →</span></li>
+            <li><span>회전</span><span class="key-badge">↑ / X</span></li>
+            <li><span>반시계 회전</span><span class="key-badge">Z</span></li>
+            <li><span>빠른 내리기</span><span class="key-badge">↓</span></li>
+            <li><span>즉시 낙하</span><span class="key-badge">Space</span></li>
+            <li><span>일시정지</span><span class="key-badge">P</span></li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <!-- 스마트폰 / 태블릿 터치 버튼 패드 -->
+    <div class="touch-controls" id="touchControls">
+      <div class="touch-row">
+        <button type="button" class="touch-btn" id="btnLeft" aria-label="왼쪽">⬅️</button>
+        <button type="button" class="touch-btn" id="btnRotate" aria-label="회전">🔄</button>
+        <button type="button" class="touch-btn" id="btnRight" aria-label="오른쪽">➡️</button>
+        <button type="button" class="touch-btn drop-btn" id="btnDrop" aria-label="즉시 낙하">⚡ DROP</button>
+      </div>
+      <div class="touch-row" style="grid-template-columns: 1fr;">
+        <button type="button" class="touch-btn" id="btnDown" aria-label="아래로 이동">⬇️ 빠르게 내리기</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =====================================================================
+       3. 실시간 TOP 3 랭킹 설정 (Firebase Realtime Database REST API)
+       - 같은 게임 방 ID를 고정하여 어느 기기에서 접속해도 같은 TOP 3를 공유
+       ===================================================================== */
+    const DB_BASE_URL = "https://top3-278a0-default-rtdb.firebaseio.com";
+    const GAME_ROOM_ID = "neon_blast_tetris_t9x4k2";
+    const RANKING_ENDPOINT = `${DB_BASE_URL}/${GAME_ROOM_ID}/top3.json`;
+
+    let isSavingRank = false;
+    let currentRunSaved = false;
+
+    /**
+     * HTML 태그가 실행되지 않도록 문자열을 안전하게 이스케이프 처리합니다.
+     */
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    /**
+     * TOP 3 랭킹 목록을 화면(UI)에 그립니다. (1등, 2등, 3등만 표시)
+     */
+    function renderRankingList(list) {
+      const rankingListEl = document.getElementById("rankingList");
+      const medals = ["🥇", "🥈", "🥉"];
+      const topThree = Array.isArray(list) ? list.slice(0, 3) : [];
+
+      if (topThree.length === 0) {
+        rankingListEl.innerHTML = `<li class="rank-empty">아직 등록된 기록이 없어요.<br/>첫 번째 1등에 도전해 보세요!</li>`;
+        return;
+      }
+
+      rankingListEl.innerHTML = topThree
+        .map((entry, idx) => {
+          const safeNick = escapeHtml(entry.nickname || "플레이어");
+          const safeScore = Number(entry.score || 0).toLocaleString();
+          return `
+            <li class="rank-item">
+              <div class="rank-left">
+                <span class="rank-medal">${medals[idx]}</span>
+                <span class="rank-nick" title="${safeNick}">${safeNick}</span>
+              </div>
+              <span class="rank-score">${safeScore}점</span>
+            </li>
+          `;
+        })
+        .join("");
+    }
+
+    /**
+     * 서버에서 기존 TOP 3 랭킹을 GET으로 불러옵니다.
+     */
+    async function fetchTop3Ranking() {
+      try {
+        const res = await fetch(RANKING_ENDPOINT, { cache: "no-store" });
+        if (!res.ok) throw new Error("랭킹 조회 실패");
+        const data = await res.json();
+
+        let arr = [];
+        if (Array.isArray(data)) {
+          arr = data.filter(Boolean);
+        } else if (data && typeof data === "object") {
+          arr = Object.values(data).filter(Boolean);
+        }
+
+        arr.sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+        const top3 = arr.slice(0, 3);
+        renderRankingList(top3);
+        return top3;
+      } catch (err) {
+        console.error(err);
+        renderRankingList([]);
+        return [];
+      }
+    }
+
+    /**
+     * 기존 TOP 3를 GET으로 불러온 뒤 새 점수를 합쳐
+     * 내림차순 정렬 후 상위 3개만 PUT으로 저장합니다.
+     */
+    async function saveRanking(nickname, score) {
+      if (isSavingRank) return; // 중복 클릭 방지
+      const cleanNick = String(nickname || "").trim();
+
+      // 2~6글자, 한글/영어/숫자만 허용
+      const nickRegex = /^[가-힣a-zA-Z0-9]{2,6}$/;
+      if (!nickRegex.test(cleanNick)) {
+        setRankStatus("닉네임은 2~6자의 한글, 영문, 숫자만 가능해요!", true);
+        return;
+      }
+
+      if (currentRunSaved) {
+        setRankStatus("이번 판의 기록은 이미 등록되었어요!", false);
+        return;
+      }
+
+      isSavingRank = true;
+      const saveBtn = document.getElementById("saveRankBtn");
+      saveBtn.disabled = true;
+      setRankStatus("랭킹을 저장하는 중...", false);
+
+      try {
+        const existingTop3 = await fetchTop3Ranking();
+        const newEntry = {
+          nickname: cleanNick,
+          score: Number(score) || 0,
+          updatedAt: Date.now()
+        };
+
+        const mergedTop3 = [...existingTop3, newEntry]
+          .sort((a, b) => Number(b.score || 0) - Number(a.score || 0))
+          .slice(0, 3);
+
+        const putRes = await fetch(RANKING_ENDPOINT, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(mergedTop3)
+        });
+
+        if (!putRes.ok) throw new Error("서버 저장 실패");
+
+        currentRunSaved = true;
+        renderRankingList(mergedTop3);
+        setRankStatus("🎉 TOP 3 랭킹 반영 완료!", false);
+      } catch (err) {
+        console.error(err);
+        setRankStatus("저장 중 오류가 발생했어요. 다시 시도해 주세요.", true);
+        saveBtn.disabled = false;
+      } finally {
+        isSavingRank = false;
+      }
+    }
+
+    function setRankStatus(msg, isError) {
+      const el = document.getElementById("rankStatusMsg");
+      el.textContent = msg;
+      el.className = isError ? "status-msg error" : "status-msg";
+    }
+
+    /* =====================================================================
+       4. 테트리스 게임 엔진 (블록, 회전, 콤보, 폭탄 블록, 목숨, 시각 효과)
+       ===================================================================== */
+    const COLS = 10;
+    const ROWS = 20;
+    const BLOCK_SIZE = 30; // 내부 캔버스 해상도 300x600 기준 30px
+
+    const gameCanvas = document.getElementById("gameCanvas");
+    const ctx = gameCanvas.getContext("2d");
+    const nextCanvas = document.getElementById("nextCanvas");
+    const nextCtx = nextCanvas.getContext("2d");
+
+    // 7가지 테트로미노 모양 및 네온 컬러
+    const TETROMINOES = {
+      I: {
+        color: "#22d3ee",
+        shape: [
+          [0, 0, 0, 0],
+          [1, 1, 1, 1],
+          [0, 0, 0, 0],
+          [0, 0, 0, 0]
+        ]
+      },
+      O: {
+        color: "#facc15",
+        shape: [
+          [1, 1],
+          [1, 1]
+        ]
+      },
+      T: {
+        color: "#c084fc",
+        shape: [
+          [0, 1, 0],
+          [1, 1, 1],
+          [0, 0, 0]
+        ]
+      },
+      S: {
+        color: "#4ade80",
+        shape: [
+          [0, 1, 1],
+          [1, 1, 0],
+          [0, 0, 0]
+        ]
+      },
+      Z: {
+        color: "#fb7185",
+        shape: [
+          [1, 1, 0],
+          [0, 1, 1],
+          [0, 0, 0]
+        ]
+      },
+      J: {
+        color: "#60a5fa",
+        shape: [
+          [1, 0, 0],
+          [1, 1, 1],
+          [0, 0, 0]
+        ]
+      },
+      L: {
+        color: "#fb923c",
+        shape: [
+          [0, 0, 1],
+          [1, 1, 1],
+          [0, 0, 0]
+        ]
+      }
+    };
+
+    const PIECE_KEYS = Object.keys(TETROMINOES);
+
+    // 게임 상태 변수
+    let board = [];
+    let currentPiece = null;
+    let nextPiece = null;
+    let score = 0;
+    let linesClearedTotal = 0;
+    let level = 1;
+    let combo = 0;
+    let lives = 3;
+
+    // 화면 상태: "START" | "PLAYING" | "PAUSED" | "GAMEOVER"
+    let gameState = "START";
+
+    // 타이밍 및 시각 효과 상태
+    let dropCounter = 0;
+    let lastTime = 0;
+    let flashRows = []; // 방금 지워진 줄 하이라이트 효과
+    let flashTimer = 0;
+    let explosions = []; // 폭탄 폭발 파티클/링 효과
+
+    /**
+     * 빈 게임 보드(20x10)를 생성합니다.
+     * 각 칸은 null 또는 { color: string, isBomb?: boolean } 형태입니다.
+     */
+    function createEmptyBoard() {
+      return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+    }
+
+    /**
+     * 새 블록을 생성합니다. (약 18% 확률로 폭탄 블록 등장!)
+     */
+    function createRandomPiece() {
+      const type = PIECE_KEYS[Math.floor(Math.random() * PIECE_KEYS.length)];
+      const base = TETROMINOES[type];
+      const matrix = base.shape.map((row) => [...row]);
+      const isBomb = Math.random() < 0.18;
+
+      const startX = Math.floor((COLS - matrix[0].length) / 2);
+      const startY = type === "I" ? -1 : 0;
+
+      return {
+        type,
+        color: isBomb ? "#f43f5e" : base.color,
+        shape: matrix,
+        x: startX,
+        y: startY,
+        isBomb
+      };
+    }
+
+    /**
+     * 행렬을 시계 방향(+1) 또는 반시계 방향(-1)으로 회전합니다.
+     */
+    function rotateMatrix(matrix, dir = 1) {
+      const N = matrix.length;
+      const result = Array.from({ length: N }, () => Array(N).fill(0));
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          if (dir === 1) {
+            result[c][N - 1 - r] = matrix[r][c];
+          } else {
+            result[N - 1 - c][r] = matrix[r][c];
+          }
+        }
+      }
+      // 직사각형(2x2 등)인 경우 안전 처리
+      if (matrix.length !== matrix[0].length) {
+        const rows = matrix.length;
+        const cols = matrix[0].length;
+        const rect = Array.from({ length: cols }, () => Array(rows).fill(0));
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            if (dir === 1) {
+              rect[c][rows - 1 - r] = matrix[r][c];
+            } else {
+              rect[cols - 1 - c][r] = matrix[r][c];
+            }
+          }
+        }
+        return rect;
+      }
+      return result;
+    }
+
+    /**
+     * 블록이 주어진 위치(offsetX, offsetY)와 모양(shape)에서 충돌하는지 검사합니다.
+     */
+    function collides(shape, offsetX, offsetY) {
+      for (let r = 0; r < shape.length; r++) {
+        for (let c = 0; c < shape[r].length; c++) {
+          if (!shape[r][c]) continue;
+          const newX = offsetX + c;
+          const newY = offsetY + r;
+
+          if (newX < 0 || newX >= COLS || newY >= ROWS) {
+            return true;
+          }
+          if (newY >= 0 && board[newY][newX] !== null) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    /**
+     * 화면 흔들림 효과를 재생합니다.
+     */
+    function triggerShake() {
+      const wrapper = document.getElementById("boardWrapper");
+      wrapper.classList.remove("shake");
+      void wrapper.offsetWidth; // 리플로우 강제 발생
+      wrapper.classList.add("shake");
+    }
+
+    /**
+     * 보드 위에 떠다니는 점수/콤보 팝업을 생성합니다.
+     */
+    function spawnScorePopup(text, color = "#facc15", topPercent = 45) {
+      const popupLayer = document.getElementById("popupLayer");
+      const el = document.createElement("div");
+      el.className = "score-popup";
+      el.textContent = text;
+      el.style.color = color;
+      el.style.top = `${topPercent}%`;
+      popupLayer.appendChild(el);
+
+      setTimeout(() => {
+        el.remove();
+      }, 950);
+    }
+
+    /**
+     * 상단 스탯 UI를 갱신합니다.
+     */
+    function updateHUD() {
+      document.getElementById("scoreText").textContent = score.toLocaleString();
+      document.getElementById("comboText").textContent = combo > 1 ? `🔥 콤보: x${combo}` : "콤보: x1";
+      document.getElementById("levelText").textContent = `단계: Lv.${level} (줄 ${linesClearedTotal})`;
+
+      const livesRow = document.getElementById("livesRow");
+      livesRow.innerHTML = [0, 1, 2]
+        .map((i) => `<span class="${i < lives ? "" : "heart-lost"}">❤️</span>`)
+        .join("");
+    }
+
+    /**
+     * 폭탄 블록이 착지했을 때 주변 3x3 범위의 블록을 폭발 제거합니다.
+     */
+    function detonateBombAt(centerX, centerY) {
+      triggerShake();
+      let destroyedCount = 0;
+
+      for (let r = centerY - 1; r <= centerY + 1; r++) {
+        for (let c = centerX - 1; c <= centerX + 1; c++) {
+          if (r >= 0 && r < ROWS && c >= 0 && c < COLS) {
+            if (board[r][c] !== null) {
+              board[r][c] = null;
+              destroyedCount++;
+            }
+          }
+        }
+      }
+
+      // 폭발 이펙트 기록
+      explosions.push({
+        x: (centerX + 0.5) * BLOCK_SIZE,
+        y: (centerY + 0.5) * BLOCK_SIZE,
+        radius: 12,
+        maxRadius: BLOCK_SIZE * 2.1,
+        alpha: 1
+      });
+
+      const bonus = 80 + destroyedCount * 25;
+      score += bonus;
+      spawnScorePopup(`💣 BOOM! +${bonus}`, "#fb7185", 38);
+      updateHUD();
+    }
+
+    /**
+     * 가득 찬 가로줄을 찾아 지우고 점수와 콤보를 계산합니다.
+     */
+    function clearFullLines() {
+      const clearedIndices = [];
+      for (let r = ROWS - 1; r >= 0; r--) {
+        if (board[r].every((cell) => cell !== null)) {
+          clearedIndices.push(r);
+        }
+      }
+
+      if (clearedIndices.length > 0) {
+        // 지워진 줄 플래시 효과
+        flashRows = [...clearedIndices];
+        flashTimer = 0.22;
+        triggerShake();
+
+        // 아래에서부터 줄 제거 후 위에서 빈 줄 추가
+        const sortedAsc = [...clearedIndices].sort((a, b) => a - b);
+        for (const rowIdx of sortedAsc) {
+          board.splice(rowIdx, 1);
+          board.unshift(Array(COLS).fill(null));
+        }
+
+        combo += 1;
+        linesClearedTotal += clearedIndices.length;
+        level = Math.floor(linesClearedTotal / 6) + 1;
+
+        const baseTable = [0, 100, 300, 500, 800];
+        const basePts = baseTable[clearedIndices.length] || clearedIndices.length * 250;
+        const totalPts = basePts * combo;
+        score += totalPts;
+
+        const label =
+          combo > 1
+            ? `✨ ${clearedIndices.length}줄 클리어! +${totalPts} (x${combo})`
+            : `✨ ${clearedIndices.length}줄 클리어! +${totalPts}`;
+        spawnScorePopup(label, "#4ade80", 42);
+      } else {
+        combo = 0;
+      }
+
+      updateHUD();
+    }
+
+    /**
+     * 천장(위쪽 줄)에 블록이 쌓여 오버플로우가 발생했을 때 목숨을 1개 줄이고
+     * 위쪽 절반을 정리해 게임을 이어가거나 게임 오버로 전환합니다.
+     */
+    function handleCeilingOverflow() {
+      lives -= 1;
+      combo = 0;
+      triggerShake();
+      updateHUD();
+
+      if (lives <= 0) {
+        triggerGameOver();
+        return;
+      }
+
+      // 목숨이 남았을 때는 상단 10줄을 비우고 아래쪽 블록을 유지해 기회 제공
+      for (let r = 0; r < 10; r++) {
+        board[r] = Array(COLS).fill(null);
+      }
+      spawnScorePopup("💔 목숨 -1! 상단 정리", "#fb7185", 30);
+      currentPiece = nextPiece;
+      nextPiece = createRandomPiece();
+      drawNextPiece();
+    }
+
+    /**
+     * 현재 블록을 보드에 고정하고 폭발/줄삭제/다음블록 생성을 처리합니다.
+     */
+    function lockCurrentPiece() {
+      if (!currentPiece) return;
+
+      let hitCeiling = false;
+      let bombCoord = null;
+
+      for (let r = 0; r < currentPiece.shape.length; r++) {
+        for (let c = 0; c < currentPiece.shape[r].length; c++) {
+          if (!currentPiece.shape[r][c]) continue;
+          const bx = currentPiece.x + c;
+          const by = currentPiece.y + r;
+
+          if (by < 0) {
+            hitCeiling = true;
+            continue;
+          }
+          if (by >= 0 && by < ROWS && bx >= 0 && bx < COLS) {
+            board[by][bx] = {
+              color: currentPiece.color,
+              isBomb: currentPiece.isBomb
+            };
+            if (currentPiece.isBomb && !bombCoord) {
+              bombCoord = { x: bx, y: by };
+            }
+          }
+        }
+      }
+
+      if (hitCeiling) {
+        handleCeilingOverflow();
+        return;
+      }
+
+      if (bombCoord) {
+        detonateBombAt(bombCoord.x, bombCoord.y);
+      }
+
+      clearFullLines();
+
+      // 다음 블록 꺼내기
+      currentPiece = nextPiece;
+      nextPiece = createRandomPiece();
+      drawNextPiece();
+
+      // 새 블록이 스폰되자마자 다른 블록과 겹치면 목숨 소모 또는 게임 오버
+      if (collides(currentPiece.shape, currentPiece.x, currentPiece.y)) {
+        handleCeilingOverflow();
+      }
+    }
+
+    /* =====================================================================
+       5. 플레이어 조작 함수 (좌우 이동, 회전, 소프트/하드 드롭)
+       ===================================================================== */
+    function moveHorizontal(dx) {
+      if (gameState !== "PLAYING" || !currentPiece) return;
+      if (!collides(currentPiece.shape, currentPiece.x + dx, currentPiece.y)) {
+        currentPiece.x += dx;
+      }
+    }
+
+    function moveDown(byUser = false) {
+      if (gameState !== "PLAYING" || !currentPiece) return;
+      if (!collides(currentPiece.shape, currentPiece.x, currentPiece.y + 1)) {
+        currentPiece.y += 1;
+        if (byUser) {
+          score += 2;
+          updateHUD();
+        }
+      } else {
+        lockCurrentPiece();
+      }
+      dropCounter = 0;
+    }
+
+    function rotatePiece(dir = 1) {
+      if (gameState !== "PLAYING" || !currentPiece) return;
+      const rotated = rotateMatrix(currentPiece.shape, dir);
+      // 벽차기(Wall Kick) 보정: 좌우 1칸씩 밀어보며 들어갈 자리 탐색
+      const kicks = [0, -1, 1, -2, 2];
+      for (const offsetX of kicks) {
+        if (!collides(rotated, currentPiece.x + offsetX, currentPiece.y)) {
+          currentPiece.shape = rotated;
+          currentPiece.x += offsetX;
+          return;
+        }
+      }
+    }
+
+    function hardDrop() {
+      if (gameState !== "PLAYING" || !currentPiece) return;
+      let droppedRows = 0;
+      while (!collides(currentPiece.shape, currentPiece.x, currentPiece.y + 1)) {
+        currentPiece.y += 1;
+        droppedRows++;
+      }
+      if (droppedRows > 0) {
+        score += droppedRows * 5;
+        updateHUD();
+      }
+      lockCurrentPiece();
+      dropCounter = 0;
+    }
+
+    /**
+     * 고스트 블록(착지 예상 위치)의 Y좌표를 계산합니다.
+     */
+    function getGhostY() {
+      if (!currentPiece) return 0;
+      let gy = currentPiece.y;
+      while (!collides(currentPiece.shape, currentPiece.x, gy + 1)) {
+        gy++;
+      }
+      return gy;
+    }
+
+    /* =====================================================================
+       6. 캔버스 렌더링 (보드, 그리드, 블록, 폭탄, 폭발 이펙트)
+       ===================================================================== */
+    function drawCell(context, xPx, yPx, size, color, isBomb = false, isGhost = false) {
+      if (isGhost) {
+        context.save();
+        context.strokeStyle = color;
+        context.globalAlpha = 0.28;
+        context.lineWidth = 2;
+        context.strokeRect(xPx + 2, yPx + 2, size - 4, size - 4);
+        context.restore();
+        return;
+      }
+
+      context.save();
+      context.fillStyle = color;
+      context.shadowColor = color;
+      context.shadowBlur = isBomb ? 14 : 6;
+
+      const pad = 1.5;
+      const radius = 5;
+      const rx = xPx + pad;
+      const ry = yPx + pad;
+      const rw = size - pad * 2;
+      const rh = size - pad * 2;
+
+      context.beginPath();
+      context.roundRect(rx, ry, rw, rh, radius);
+      context.fill();
+
+      // 상단 하이라이트 광택
+      context.shadowBlur = 0;
+      context.fillStyle = "rgba(255, 255, 255, 0.28)";
+      context.fillRect(rx + 3, ry + 2, rw - 6, 4);
+
+      // 폭탄 블록 표시
+      if (isBomb) {
+        context.fillStyle = "#ffffff";
+        context.font = `bold ${Math.floor(size * 0.56)}px sans-serif`;
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.fillText("💣", xPx + size / 2, yPx + size / 2 + 1);
+      }
+
+      context.restore();
+    }
+
+    function drawBoard() {
+      ctx.clearRect(0, 0, gameCanvas.width, gameCanvas.height);
+
+      // 배경 미세 그리드
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+      ctx.lineWidth = 1;
+      for (let c = 1; c < COLS; c++) {
+        ctx.beginPath();
+        ctx.moveTo(c * BLOCK_SIZE, 0);
+        ctx.lineTo(c * BLOCK_SIZE, gameCanvas.height);
+        ctx.stroke();
+      }
+      for (let r = 1; r < ROWS; r++) {
+        ctx.beginPath();
+        ctx.moveTo(0, r * BLOCK_SIZE);
+        ctx.lineTo(gameCanvas.width, r * BLOCK_SIZE);
+        ctx.stroke();
+      }
+
+      // 고정된 보드 블록 그리기
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cell = board[r][c];
+          if (cell) {
+            drawCell(
+              ctx,
+              c * BLOCK_SIZE,
+              r * BLOCK_SIZE,
+              BLOCK_SIZE,
+              cell.color,
+              Boolean(cell.isBomb),
+              false
+            );
+          }
+        }
+      }
+
+      // 고스트 블록 및 현재 낙하 블록 그리기
+      if (currentPiece && gameState === "PLAYING") {
+        const ghostY = getGhostY();
+        for (let r = 0; r < currentPiece.shape.length; r++) {
+          for (let c = 0; c < currentPiece.shape[r].length; c++) {
+            if (!currentPiece.shape[r][c]) continue;
+            const drawX = (currentPiece.x + c) * BLOCK_SIZE;
+            const ghostDrawY = (ghostY + r) * BLOCK_SIZE;
+            if (ghostY + r >= 0) {
+              drawCell(ctx, drawX, ghostDrawY, BLOCK_SIZE, currentPiece.color, false, true);
+            }
+          }
+        }
+
+        for (let r = 0; r < currentPiece.shape.length; r++) {
+          for (let c = 0; c < currentPiece.shape[r].length; c++) {
+            if (!currentPiece.shape[r][c]) continue;
+            const drawX = (currentPiece.x + c) * BLOCK_SIZE;
+            const drawY = (currentPiece.y + r) * BLOCK_SIZE;
+            if (currentPiece.y + r >= 0) {
+              drawCell(
+                ctx,
+                drawX,
+                drawY,
+                BLOCK_SIZE,
+                currentPiece.color,
+                currentPiece.isBomb,
+                false
+              );
+            }
+          }
+        }
+      }
+
+      // 줄 삭제 플래시 효과
+      if (flashTimer > 0 && flashRows.length > 0) {
+        ctx.save();
+        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.75, flashTimer * 3)})`;
+        for (const r of flashRows) {
+          ctx.fillRect(0, r * BLOCK_SIZE, gameCanvas.width, BLOCK_SIZE);
+        }
+        ctx.restore();
+      }
+
+      // 폭탄 폭발 링 이펙트
+      if (explosions.length > 0) {
+        for (let i = explosions.length - 1; i >= 0; i--) {
+          const ex = explosions[i];
+          ctx.save();
+          ctx.strokeStyle = `rgba(251, 113, 133, ${ex.alpha})`;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(ex.x, ex.y, ex.radius, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          ex.radius += 5.5;
+          ex.alpha -= 0.07;
+          if (ex.alpha <= 0) {
+            explosions.splice(i, 1);
+          }
+        }
+      }
+    }
+
+    /**
+     * 우측/좌측 '다음 블록' 미니 캔버스를 그립니다.
+     */
+    function drawNextPiece() {
+      nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+      if (!nextPiece) return;
+
+      const miniSize = 20;
+      const shape = nextPiece.shape;
+      const w = shape[0].length * miniSize;
+      const h = shape.length * miniSize;
+      const offsetX = Math.floor((nextCanvas.width - w) / 2);
+      const offsetY = Math.floor((nextCanvas.height - h) / 2);
+
+      for (let r = 0; r < shape.length; r++) {
+        for (let c = 0; c < shape[r].length; c++) {
+          if (!shape[r][c]) continue;
+          drawCell(
+            nextCtx,
+            offsetX + c * miniSize,
+            offsetY + r * miniSize,
+            miniSize,
+            nextPiece.color,
+            nextPiece.isBomb,
+            false
+          );
+        }
+      }
+    }
+
+    /* =====================================================================
+       7. 게임 루프 및 화면 상태 제어
+       ===================================================================== */
+    function getDropIntervalMs() {
+      // 레벨이 오를수록 낙하 속도가 빨라짐 (최소 120ms)
+      return Math.max(120, 780 - (level - 1) * 65);
+    }
+
+    function gameLoop(time = 0) {
+      const deltaTime = time - lastTime;
+      lastTime = time;
+
+      if (flashTimer > 0) {
+        flashTimer = Math.max(0, flashTimer - deltaTime / 1000);
+      }
+
+      if (gameState === "PLAYING") {
+        dropCounter += deltaTime;
+        if (dropCounter >= getDropIntervalMs()) {
+          moveDown(false);
+        }
+      }
+
+      drawBoard();
+      requestAnimationFrame(gameLoop);
+    }
+
+    function showOverlay(screenId) {
+      ["startScreen", "pauseScreen", "gameOverScreen"].forEach((id) => {
+        document.getElementById(id).classList.toggle("hidden", id !== screenId);
+      });
+    }
+
+    function hideAllOverlays() {
+      ["startScreen", "pauseScreen", "gameOverScreen"].forEach((id) => {
+        document.getElementById(id).classList.add("hidden");
+      });
+    }
+
+    function startNewGame() {
+      board = createEmptyBoard();
+      score = 0;
+      linesClearedTotal = 0;
+      level = 1;
+      combo = 0;
+      lives = 3;
+      dropCounter = 0;
+      explosions = [];
+      flashRows = [];
+      currentRunSaved = false;
+
+      currentPiece = createRandomPiece();
+      nextPiece = createRandomPiece();
+      drawNextPiece();
+      updateHUD();
+
+      document.getElementById("saveRankBtn").disabled = false;
+      document.getElementById("nicknameInput").value = "";
+      setRankStatus("", false);
+
+      gameState = "PLAYING";
+      hideAllOverlays();
+      spawnScorePopup("🚀 START!", "#22d3ee", 45);
+    }
+
+    function togglePause() {
+      if (gameState === "PLAYING") {
+        gameState = "PAUSED";
+        showOverlay("pauseScreen");
+        document.getElementById("pauseBtn").textContent = "▶ 계속하기";
+      } else if (gameState === "PAUSED") {
+        gameState = "PLAYING";
+        hideAllOverlays();
+        document.getElementById("pauseBtn").textContent = "⏸ 일시정지";
+        lastTime = performance.now();
+      }
+    }
+
+    function triggerGameOver() {
+      gameState = "GAMEOVER";
+      document.getElementById("finalScoreSummary").textContent =
+        `최종 점수: ${score.toLocaleString()}점 (Lv.${level})`;
+      showOverlay("gameOverScreen");
+      fetchTop3Ranking();
+    }
+
+    /* =====================================================================
+       8. 키보드 및 터치/스와이프 이벤트 연결
+       ===================================================================== */
+    window.addEventListener("keydown", (e) => {
+      if (document.activeElement === document.getElementById("nicknameInput")) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          document.getElementById("saveRankBtn").click();
+        }
+        return;
+      }
+
+      if (["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", " "].includes(e.key)) {
+        e.preventDefault();
+      }
+
+      if (e.key === "p" || e.key === "P") {
+        togglePause();
+        return;
+      }
+
+      if (gameState !== "PLAYING") return;
+
+      switch (e.key) {
+        case "ArrowLeft":
+          moveHorizontal(-1);
+          break;
+        case "ArrowRight":
+          moveHorizontal(1);
+          break;
+        case "ArrowDown":
+          moveDown(true);
+          break;
+        case "ArrowUp":
+        case "x":
+        case "X":
+          rotatePiece(1);
+          break;
+        case "z":
+        case "Z":
+          rotatePiece(-1);
+          break;
+        case " ":
+          hardDrop();
+          break;
+      }
+    });
+
+    // 화면 터치 버튼 이벤트
+    document.getElementById("btnLeft").addEventListener("click", () => moveHorizontal(-1));
+    document.getElementById("btnRight").addEventListener("click", () => moveHorizontal(1));
+    document.getElementById("btnRotate").addEventListener("click", () => rotatePiece(1));
+    document.getElementById("btnDown").addEventListener("click", () => moveDown(true));
+    document.getElementById("btnDrop").addEventListener("click", () => hardDrop());
+
+    // 보드 위 스와이프 & 탭 지원
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchMoved = false;
+
+    const boardWrapper = document.getElementById("boardWrapper");
+    boardWrapper.addEventListener(
+      "touchstart",
+      (e) => {
+        if (gameState !== "PLAYING" || !e.touches.length) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        touchMoved = false;
+      },
+      { passive: true }
+    );
+
+    boardWrapper.addEventListener(
+      "touchmove",
+      (e) => {
+        if (gameState !== "PLAYING" || !e.touches.length) return;
+        const dx = e.touches[0].clientX - touchStartX;
+        const dy = e.touches[0].clientY - touchStartY;
+
+        if (Math.abs(dx) > 28) {
+          moveHorizontal(dx > 0 ? 1 : -1);
+          touchStartX = e.touches[0].clientX;
+          touchMoved = true;
+        } else if (dy > 32) {
+          moveDown(true);
+          touchStartY = e.touches[0].clientY;
+          touchMoved = true;
+        }
+      },
+      { passive: true }
+    );
+
+    boardWrapper.addEventListener("touchend", () => {
+      if (gameState === "PLAYING" && !touchMoved) {
+        rotatePiece(1);
+      }
+    });
+
+    // 버튼 이벤트 연결
+    document.getElementById("startBtn").addEventListener("click", startNewGame);
+    document.getElementById("resumeBtn").addEventListener("click", togglePause);
+    document.getElementById("pauseBtn").addEventListener("click", togglePause);
+    document.getElementById("restartTopBtn").addEventListener("click", startNewGame);
+    document.getElementById("playAgainBtn").addEventListener("click", startNewGame);
+
+    document.getElementById("saveRankBtn").addEventListener("click", () => {
+      const nick = document.getElementById("nicknameInput").value;
+      saveRanking(nick, score);
+    });
+
+    // 초기 보드 세팅 및 TOP 3 랭킹 로드
+    board = createEmptyBoard();
+    nextPiece = createRandomPiece();
+    drawNextPiece();
+    updateHUD();
+    fetchTop3Ranking();
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>

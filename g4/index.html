@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>네온 레인 장애물 피하기</title>
+  <style>
+    /* 기본 여백 초기화 및 모바일 스크롤/확대 방지 */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      --bg-dark: #090d1f;
+      --panel-bg: rgba(18, 26, 58, 0.9);
+      --neon-cyan: #38f2ff;
+      --neon-gold: #ffd43b;
+      --neon-red: #ff4766;
+      --text-main: #f5f8ff;
+      --text-muted: #9fb0db;
+    }
+
+    body {
+      min-height: 100dvh;
+      background: radial-gradient(circle at top, #182554 0%, var(--bg-dark) 72%);
+      color: var(--text-main);
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      overflow-x: hidden;
+    }
+
+    .app-container {
+      width: 100%;
+      max-width: 500px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* 상단 상태창 (점수, 목숨, 단계) */
+    .hud {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: var(--panel-bg);
+      border: 1px solid rgba(56, 242, 255, 0.25);
+      border-radius: 14px;
+      padding: 10px 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .hud-item {
+      text-align: center;
+    }
+
+    .hud-label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .hud-val {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--neon-cyan);
+    }
+
+    .hud-val.lives {
+      color: var(--neon-red);
+    }
+
+    .hud-val.stage {
+      color: var(--neon-gold);
+    }
+
+    /* 게임 화면 영역 */
+    .stage-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      max-height: 60dvh;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 2px solid rgba(56, 242, 255, 0.35);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+      background: #060916;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    /* 장애물 충돌 시 화면 흔들림 */
+    .shake {
+      animation: hitShake 0.28s ease-in-out;
+    }
+
+    @keyframes hitShake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-8px, 4px); }
+      40% { transform: translate(8px, -4px); }
+      60% { transform: translate(-5px, -3px); }
+      80% { transform: translate(5px, 3px); }
+    }
+
+    /* 시작 / 게임 오버 화면 */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(6, 10, 24, 0.87);
+      backdrop-filter: blur(5px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+      gap: 14px;
+      z-index: 10;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .title {
+      font-size: clamp(1.4rem, 5vw, 1.9rem);
+      font-weight: 900;
+      color: var(--neon-cyan);
+      text-shadow: 0 0 16px rgba(56, 242, 255, 0.45);
+    }
+
+    .title.over {
+      color: var(--neon-red);
+      text-shadow: 0 0 16px rgba(255, 71, 102, 0.45);
+    }
+
+    .rules {
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 0.88rem;
+      line-height: 1.55;
+      max-width: 370px;
+      text-align: left;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 12px 22px;
+      font-size: 0.98rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-cyan {
+      background: linear-gradient(135deg, var(--neon-cyan), #3b82f6);
+      color: #051022;
+      box-shadow: 0 6px 18px rgba(56, 242, 255, 0.35);
+    }
+
+    .btn-gold {
+      background: linear-gradient(135deg, var(--neon-gold), #ff922b);
+      color: #1f1200;
+    }
+
+    .final-score {
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: var(--neon-gold);
+    }
+
+    .rank-form {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+      max-width: 320px;
+    }
+
+    .rank-input {
+      flex: 1;
+      min-width: 0;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(56, 242, 255, 0.5);
+      background: rgba(9, 13, 31, 0.95);
+      color: #fff;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    .rank-input:focus {
+      border-color: var(--neon-gold);
+    }
+
+    .status-msg {
+      min-height: 1.2em;
+      font-size: 0.85rem;
+      color: var(--neon-gold);
+    }
+
+    /* 스마트폰/터치용 좌우 차선 이동 버튼 */
+    .lane-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .lane-btn {
+      background: var(--panel-bg);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 13px;
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--text-main);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .lane-btn:active {
+      background: rgba(56, 242, 255, 0.22);
+      border-color: var(--neon-cyan);
+    }
+
+    .control-guide {
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    /* TOP 3 랭킹 박스 */
+    .ranking-box {
+      background: var(--panel-bg);
+      border: 1px solid rgba(255, 212, 59, 0.32);
+      border-radius: 14px;
+      padding: 12px 16px;
+    }
+
+    .ranking-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: var(--neon-gold);
+      margin-bottom: 8px;
+    }
+
+    .ranking-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.92rem;
+    }
+
+    .ranking-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.04);
+      padding: 7px 10px;
+      border-radius: 8px;
+    }
+
+    .rank-nick {
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 175px;
+    }
+
+    .rank-pts {
+      font-weight: 800;
+      color: var(--neon-cyan);
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- 상단 HUD -->
+    <div class="hud">
+      <div class="hud-item">
+        <div class="hud-label">점수</div>
+        <div class="hud-val" id="scoreVal">0</div>
+      </div>
+      <div class="hud-item">
+        <div class="hud-label">목숨</div>
+        <div class="hud-val lives" id="livesVal">❤️❤️❤️</div>
+      </div>
+      <div class="hud-item">
+        <div class="hud-label">단계</div>
+        <div class="hud-val stage" id="stageVal">LV.1</div>
+      </div>
+    </div>
+
+    <!-- 게임 캔버스 및 시작/종료 화면 -->
+    <div class="stage-box" id="stageBox">
+      <canvas id="gameCanvas" width="450" height="600"></canvas>
+
+      <!-- 시작 화면 -->
+      <div class="overlay" id="startOverlay">
+        <div class="title">🚧 네온 레인 장애물 피하기</div>
+        <div class="rules">
+          • <strong>빨간 장애물</strong>을 피해서 살아남으세요! (목숨 3개)<br />
+          • <strong>노란 코인</strong>을 먹으면 점수 획득 &amp; <strong>콤보</strong> 상승!<br />
+          • 장애물을 무사히 통과해도 보너스 점수가 쌓이고 단계가 올라갑니다.
+        </div>
+        <button class="btn btn-cyan" id="startBtn">게임 시작</button>
+      </div>
+
+      <!-- 게임 오버 화면 -->
+      <div class="overlay hidden" id="gameOverOverlay">
+        <div class="title over">GAME OVER</div>
+        <div class="final-score" id="finalScoreVal">최종 점수: 0점</div>
+        <div class="rank-form">
+          <input
+            type="text"
+            id="nicknameInput"
+            class="rank-input"
+            placeholder="닉네임 (2~6자)"
+            maxlength="6"
+            autocomplete="off"
+          />
+          <button class="btn btn-gold" id="saveRankBtn">기록 등록하기</button>
+        </div>
+        <div class="status-msg" id="statusMsg"></div>
+        <button class="btn btn-cyan" id="restartBtn">다시 시작</button>
+      </div>
+    </div>
+
+    <!-- 스마트폰/터치 조작 버튼 -->
+    <div class="lane-buttons">
+      <button class="lane-btn" id="leftLaneBtn">⬅️ 왼쪽 차선</button>
+      <button class="lane-btn" id="rightLaneBtn">오른쪽 차선 ➡️</button>
+    </div>
+
+    <!-- 조작 안내 -->
+    <div class="control-guide">
+      조작법: 키보드 <strong>← →</strong> / <strong>A D</strong> · 화면 좌우 터치/스와이프 · 아래 버튼
+    </div>
+
+    <!-- 실시간 TOP 3 랭킹 -->
+    <div class="ranking-box">
+      <div class="ranking-header">
+        <span>🏆 실시간 TOP 3 랭킹</span>
+        <span style="font-size: 0.75rem; color: var(--text-muted);">방: lane_dodge_r7n2k9</span>
+      </div>
+      <ul class="ranking-list" id="rankingList">
+        <li class="ranking-row"><span>랭킹을 불러오는 중...</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. Firebase 실시간 TOP 3 랭킹 설정 (고정 방 ID 사용)
+    // =========================================================
+    const FIREBASE_DB_URL = "https://top3-278a0-default-rtdb.firebaseio.com";
+    // 다른 친구와 게임 이름이 겹쳐도 섞이지 않도록 코드에 고정한 방 ID
+    const GAME_ROOM_ID = "lane_dodge_r7n2k9";
+    const RANKING_URL = `${FIREBASE_DB_URL}/${GAME_ROOM_ID}/top3.json`;
+
+    // =========================================================
+    // 2. DOM 요소 가져오기
+    // =========================================================
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const stageBox = document.getElementById("stageBox");
+
+    const scoreVal = document.getElementById("scoreVal");
+    const livesVal = document.getElementById("livesVal");
+    const stageVal = document.getElementById("stageVal");
+
+    const startOverlay = document.getElementById("startOverlay");
+    const gameOverOverlay = document.getElementById("gameOverOverlay");
+    const finalScoreVal = document.getElementById("finalScoreVal");
+    const nicknameInput = document.getElementById("nicknameInput");
+    const saveRankBtn = document.getElementById("saveRankBtn");
+    const statusMsg = document.getElementById("statusMsg");
+    const rankingList = document.getElementById("rankingList");
+
+    const startBtn = document.getElementById("startBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const leftLaneBtn = document.getElementById("leftLaneBtn");
+    const rightLaneBtn = document.getElementById("rightLaneBtn");
+
+    // =========================================================
+    // 3. 게임 상태 변수
+    // =========================================================
+    const MEDALS = ["🥇", "🥈", "🥉"];
+    const LANE_COUNT = 3;
+    const LANE_WIDTH = canvas.width / LANE_COUNT;
+
+    // 차선(0, 1, 2)의 중심 x좌표 계산 함수
+    function getLaneCenterX(laneIndex) {
+      return LANE_WIDTH * laneIndex + LANE_WIDTH / 2;
+    }
+
+    let phase = "START"; // "START" | "PLAYING" | "GAMEOVER"
+    let score = 0;
+    let lives = 3;
+    let stage = 1;
+    let combo = 0;
+    let blinkTimer = 0; // 충돌 직후 깜빡임 및 짧은 무적 시간(초)
+
+    const player = {
+      lane: 1,
+      x: getLaneCenterX(1),
+      y: canvas.height - 72,
+      width: 44,
+      height: 44
+    };
+
+    let obstacles = []; // { lane, y, width, height, speed, passed }
+    let coins = [];     // { lane, y, radius, speed }
+    let particles = []; // { x, y, vx, vy, radius, color, life, maxLife }
+    let popups = [];    // { x, y, text, color, life, maxLife }
+
+    let waveTimer = 0;
+    let roadScroll = 0;
+    let lastTime = 0;
+    let savingLock = false;
+
+    // =========================================================
+    // 4. TOP 3 랭킹 조회 및 저장 (GET -> 정렬/상위3개 -> PUT)
+    // =========================================================
+    function renderTop3(list) {
+      rankingList.innerHTML = "";
+      const topItems = Array.isArray(list) ? list.slice(0, 3) : [];
+
+      if (topItems.length === 0) {
+        const li = document.createElement("li");
+        li.className = "ranking-row";
+        li.textContent = "아직 기록이 없어요. 첫 번째 TOP 3 주인공이 되어 보세요!";
+        rankingList.appendChild(li);
+        return;
+      }
+
+      topItems.forEach((item, idx) => {
+        const li = document.createElement("li");
+        li.className = "ranking-row";
+
+        const nickSpan = document.createElement("span");
+        nickSpan.className = "rank-nick";
+        // textContent를 사용하여 닉네임에 태그가 들어가도 실행되지 않게 보호
+        nickSpan.textContent = `${MEDALS[idx] || ""} ${String(item.nickname || "플레이어")}`;
+
+        const ptsSpan = document.createElement("span");
+        ptsSpan.className = "rank-pts";
+        ptsSpan.textContent = `${Number(item.score || 0).toLocaleString()}점`;
+
+        li.appendChild(nickSpan);
+        li.appendChild(ptsSpan);
+        rankingList.appendChild(li);
+      });
+    }
+
+    async function loadRanking() {
+      try {
+        const res = await fetch(RANKING_URL, { cache: "no-store" });
+        if (!res.ok) throw new Error("조회 실패");
+        const data = await res.json();
+        const cleaned = Array.isArray(data)
+          ? data
+              .filter((row) => row && typeof row.score === "number")
+              .sort((a, b) => b.score - a.score)
+              .slice(0, 3)
+          : [];
+        renderTop3(cleaned);
+      } catch (e) {
+        rankingList.innerHTML = "";
+        const li = document.createElement("li");
+        li.className = "ranking-row";
+        li.textContent = "랭킹을 불러오지 못했어요.";
+        rankingList.appendChild(li);
+      }
+    }
+
+    async function saveRanking() {
+      if (savingLock) return;
+
+      const nickname = nicknameInput.value.trim();
+      const nameRegex = /^[가-힣a-zA-Z0-9]{2,6}$/;
+      if (!nameRegex.test(nickname)) {
+        statusMsg.textContent = "닉네임은 한글·영문·숫자 2~6자로 입력해 주세요!";
+        nicknameInput.focus();
+        return;
+      }
+
+      savingLock = true;
+      saveRankBtn.disabled = true;
+      statusMsg.textContent = "랭킹에 등록하는 중...";
+
+      try {
+        // 1) 기존 TOP 3 불러오기
+        const getRes = await fetch(RANKING_URL, { cache: "no-store" });
+        if (!getRes.ok) throw new Error("기존 데이터 조회 실패");
+        const existing = await getRes.json();
+
+        const merged = Array.isArray(existing)
+          ? existing.filter((row) => row && typeof row.nickname === "string" && typeof row.score === "number")
+          : [];
+
+        // 2) 새 점수 추가 후 내림차순 정렬 -> 상위 3개만 남기기
+        merged.push({
+          nickname: nickname,
+          score: score,
+          savedAt: new Date().toISOString()
+        });
+
+        const nextTop3 = merged
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 3);
+
+        // 3) PUT으로 저장
+        const putRes = await fetch(RANKING_URL, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(nextTop3)
+        });
+
+        if (!putRes.ok) throw new Error("저장 실패");
+
+        renderTop3(nextTop3);
+        statusMsg.textContent = "✅ TOP 3 랭킹에 저장되었어요!";
+        nicknameInput.value = "";
+      } catch (e) {
+        statusMsg.textContent = "저장에 실패했어요. 네트워크를 확인하고 다시 눌러 주세요.";
+      } finally {
+        savingLock = false;
+        saveRankBtn.disabled = false;
+      }
+    }
+
+    // =========================================================
+    // 5. 조작 및 시각 효과 함수
+    // =========================================================
+    function moveLane(delta) {
+      if (phase !== "PLAYING") return;
+      const nextLane = Math.max(0, Math.min(LANE_COUNT - 1, player.lane + delta));
+      player.lane = nextLane;
+    }
+
+    function updateHud() {
+      scoreVal.textContent = score.toLocaleString();
+      livesVal.textContent = lives > 0 ? "❤️❤️❤️".slice(0, lives * 2) : "💔";
+      stageVal.textContent = `LV.${stage}`;
+    }
+
+    function spawnPopup(x, y, text, color) {
+      popups.push({ x, y, text, color, life: 0.7, maxLife: 0.7 });
+    }
+
+    function spawnBurst(x, y, color, count = 12) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.35;
+        const speed = 70 + Math.random() * 140;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          radius: 3 + Math.random() * 2.5,
+          color,
+          life: 0.42,
+          maxLife: 0.42
+        });
+      }
+    }
+
+    function shakeScreen() {
+      stageBox.classList.remove("shake");
+      void stageBox.offsetWidth;
+      stageBox.classList.add("shake");
+    }
+
+    // =========================================================
+    // 6. 게임 시작 / 종료 / 스폰 / 업데이트
+    // =========================================================
+    function startGame() {
+      score = 0;
+      lives = 3;
+      stage = 1;
+      combo = 0;
+      blinkTimer = 0;
+      waveTimer = 0.2;
+      roadScroll = 0;
+
+      player.lane = 1;
+      player.x = getLaneCenterX(1);
+
+      obstacles = [];
+      coins = [];
+      particles = [];
+      popups = [];
+
+      phase = "PLAYING";
+      statusMsg.textContent = "";
+      updateHud();
+
+      startOverlay.classList.add("hidden");
+      gameOverOverlay.classList.add("hidden");
+
+      lastTime = performance.now();
+      requestAnimationFrame(loop);
+    }
+
+    function gameOver() {
+      phase = "GAMEOVER";
+      finalScoreVal.textContent = `최종 점수: ${score.toLocaleString()}점`;
+      gameOverOverlay.classList.remove("hidden");
+      loadRanking();
+    }
+
+    function spawnWave() {
+      // 120점마다 단계 상승
+      stage = Math.floor(score / 120) + 1;
+      const baseSpeed = 220 + stage * 36;
+
+      // 최소 1개 차선은 비워 두어 무조건 피할 수 있게 설계
+      const safeLane = Math.floor(Math.random() * LANE_COUNT);
+      const obstacleCount = stage >= 3 && Math.random() < 0.55 ? 2 : 1;
+      const candidateLanes = [0, 1, 2].filter((l) => l !== safeLane);
+
+      for (let i = 0; i < obstacleCount && candidateLanes.length > 0; i++) {
+        const randIdx = Math.floor(Math.random() * candidateLanes.length);
+        const lane = candidateLanes.splice(randIdx, 1)[0];
+        obstacles.push({
+          lane,
+          y: -36,
+          width: LANE_WIDTH - 34,
+          height: 28,
+          speed: baseSpeed * (0.95 + Math.random() * 0.2),
+          passed: false
+        });
+      }
+
+      // 안전한 차선이나 빈 차선에 코인 배치
+      if (Math.random() < 0.8) {
+        const coinLane = candidateLanes.length > 0 ? candidateLanes[0] : safeLane;
+        coins.push({
+          lane: coinLane,
+          y: -32,
+          radius: 14,
+          speed: baseSpeed * 0.92
+        });
+      }
+    }
+
+    function update(dt) {
+      if (phase !== "PLAYING") return;
+
+      roadScroll = (roadScroll + (240 + stage * 40) * dt) % 60;
+
+      if (blinkTimer > 0) {
+        blinkTimer = Math.max(0, blinkTimer - dt);
+      }
+
+      // 선택한 차선 중심으로 부드럽게 이동
+      const targetX = getLaneCenterX(player.lane);
+      player.x += (targetX - player.x) * Math.min(1, dt * 22);
+
+      // 장애물 웨이브 생성
+      waveTimer -= dt;
+      if (waveTimer <= 0) {
+        spawnWave();
+        waveTimer = Math.max(0.46, 1.05 - stage * 0.06);
+      }
+
+      // 플레이어 히트박스(약간 여유를 주어 억울한 판정 줄이기)
+      const pLeft = player.x - player.width * 0.36;
+      const pRight = player.x + player.width * 0.36;
+      const pTop = player.y - player.height * 0.38;
+      const pBottom = player.y + player.height * 0.38;
+
+      // 장애물 이동 및 충돌 처리
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const obs = obstacles[i];
+        obs.y += obs.speed * dt;
+        const obsX = getLaneCenterX(obs.lane);
+
+        const oLeft = obsX - obs.width * 0.45;
+        const oRight = obsX + obs.width * 0.45;
+        const oTop = obs.y - obs.height * 0.45;
+        const oBottom = obs.y + obs.height * 0.45;
+
+        const hit = pRight > oLeft && pLeft < oRight && pBottom > oTop && pTop < oBottom;
+
+        if (hit && blinkTimer <= 0) {
+          lives -= 1;
+          combo = 0;
+          blinkTimer = 1.05;
+          shakeScreen();
+          spawnBurst(obsX, obs.y, "#ff4766", 16);
+          spawnPopup(obsX, obs.y - 12, "충돌! -1", "#ff4766");
+          updateHud();
+          obstacles.splice(i, 1);
+
+          if (lives <= 0) {
+            gameOver();
+            return;
+          }
+          continue;
+        }
+
+        // 장애물을 무사히 지나쳤을 때 보너스 점수
+        if (!obs.passed && obs.y - obs.height / 2 > player.y + player.height / 2) {
+          obs.passed = true;
+          score += 10;
+          updateHud();
+        }
+
+        if (obs.y - obs.height > canvas.height + 30) {
+          obstacles.splice(i, 1);
+        }
+      }
+
+      // 코인 이동 및 획득 처리
+      for (let i = coins.length - 1; i >= 0; i--) {
+        const coin = coins[i];
+        coin.y += coin.speed * dt;
+        const coinX = getLaneCenterX(coin.lane);
+
+        const dx = coinX - player.x;
+        const dy = coin.y - player.y;
+        if (Math.hypot(dx, dy) < coin.radius + player.width * 0.42) {
+          combo += 1;
+          const pts = 25 + Math.min(combo - 1, 6) * 5;
+          score += pts;
+          spawnBurst(coinX, coin.y, "#ffd43b", 12);
+          spawnPopup(
+            coinX,
+            coin.y - 12,
+            combo > 1 ? `+${pts} (${combo}콤보!)` : `+${pts}`,
+            "#ffd43b"
+          );
+          updateHud();
+          coins.splice(i, 1);
+          continue;
+        }
+
+        if (coin.y - coin.radius > canvas.height + 30) {
+          combo = 0;
+          coins.splice(i, 1);
+        }
+      }
+
+      // 파티클 업데이트
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      // 팝업 텍스트 업데이트
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const pop = popups[i];
+        pop.y -= 42 * dt;
+        pop.life -= dt;
+        if (pop.life <= 0) popups.splice(i, 1);
+      }
+    }
+
+    // =========================================================
+    // 7. 캔버스 그리기
+    // =========================================================
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 차선 구분선 (스크롤 느낌)
+      ctx.strokeStyle = "rgba(56, 242, 255, 0.16)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([24, 36]);
+      ctx.lineDashOffset = -roadScroll;
+
+      for (let lane = 1; lane < LANE_COUNT; lane++) {
+        const lineX = lane * LANE_WIDTH;
+        ctx.beginPath();
+        ctx.moveTo(lineX, 0);
+        ctx.lineTo(lineX, canvas.height);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // 빨간 장애물 그리기
+      for (const obs of obstacles) {
+        const cx = getLaneCenterX(obs.lane);
+        ctx.save();
+        ctx.fillStyle = "#ff4766";
+        ctx.shadowColor = "#ff4766";
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.roundRect(cx - obs.width / 2, obs.y - obs.height / 2, obs.width, obs.height, 8);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 노란 코인 그리기
+      for (const coin of coins) {
+        const cx = getLaneCenterX(coin.lane);
+        ctx.save();
+        ctx.fillStyle = "#ffd43b";
+        ctx.shadowColor = "#ffd43b";
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.arc(cx, coin.y, coin.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#8a5a00";
+        ctx.font = "bold 14px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("★", cx, coin.y + 1);
+        ctx.restore();
+      }
+
+      // 플레이어 그리기 (무적/깜빡임 시간 반영)
+      const hideByBlink = blinkTimer > 0 && Math.floor(blinkTimer * 18) % 2 === 0;
+      if (!hideByBlink) {
+        ctx.save();
+        ctx.fillStyle = "#38f2ff";
+        ctx.shadowColor = "#38f2ff";
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.moveTo(player.x, player.y - player.height / 2);
+        ctx.lineTo(player.x - player.width / 2, player.y + player.height / 2);
+        ctx.lineTo(player.x, player.y + player.height * 0.25);
+        ctx.lineTo(player.x + player.width / 2, player.y + player.height / 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 파티클 그리기
+      for (const pt of particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 점수 팝업 그리기
+      for (const pop of popups) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+        ctx.font = "bold 16px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
+        ctx.restore();
+      }
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      update(dt);
+      draw();
+
+      if (phase === "PLAYING") {
+        requestAnimationFrame(loop);
+      }
+    }
+
+    // =========================================================
+    // 8. 키보드 / 터치 / 버튼 / 랭킹 이벤트 연결
+    // =========================================================
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") {
+        moveLane(-1);
+      } else if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") {
+        moveLane(1);
+      } else if ((e.key === " " || e.key === "Enter") && phase === "START") {
+        e.preventDefault();
+        startGame();
+      }
+    });
+
+    leftLaneBtn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      moveLane(-1);
+    });
+
+    rightLaneBtn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      moveLane(1);
+    });
+
+    // 캔버스 탭 또는 스와이프 조작
+    let touchStartX = null;
+    canvas.addEventListener("pointerdown", (e) => {
+      touchStartX = e.clientX;
+      if (phase !== "PLAYING") return;
+
+      const rect = canvas.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / rect.width;
+      if (relX < 0.45) moveLane(-1);
+      else if (relX > 0.55) moveLane(1);
+    });
+
+    canvas.addEventListener("pointerup", (e) => {
+      if (touchStartX === null || phase !== "PLAYING") return;
+      const diffX = e.clientX - touchStartX;
+      if (Math.abs(diffX) > 35) {
+        moveLane(diffX < 0 ? -1 : 1);
+      }
+      touchStartX = null;
+    });
+
+    startBtn.addEventListener("click", startGame);
+    restartBtn.addEventListener("click", startGame);
+    saveRankBtn.addEventListener("click", saveRanking);
+    nicknameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") saveRanking();
+    });
+
+    // 초기 화면 및 TOP 3 불러오기
+    updateHud();
+    draw();
+    loadRanking();
+  </script>
+</body>
+</html>

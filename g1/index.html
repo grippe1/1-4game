@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>코우미의 마인크래프트 미니게임 - 크래프트 마이너</title>
+  <style>
+    /* 전체 화면과 기본 스타일 설정 */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #1b262c;
+      color: #f4f4f4;
+      font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* 게임 전체 래퍼 */
+    #game-container {
+      position: relative;
+      width: 100%;
+      max-width: 820px;
+      height: 100%;
+      max-height: 620px;
+      display: flex;
+      flex-direction: column;
+      background: #232d3f;
+      border: 4px solid #3c4d6b;
+      border-radius: 12px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+    }
+
+    /* 상단 상태바 (점수, 목숨, 장착 장비, 남은 시간) */
+    #hud {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 16px;
+      background: #141a24;
+      border-bottom: 3px solid #2e3b52;
+      font-weight: bold;
+      font-size: 14.5px;
+      gap: 8px;
+      flex-wrap: wrap;
+      z-index: 5;
+    }
+
+    .hud-box {
+      background: #1f293a;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid #394a66;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hud-score { color: #ffd43b; }
+    .hud-hp { color: #ff6b6b; }
+    .hud-gear { color: #74c0fc; }
+    .hud-time { color: #63e6be; }
+
+    /* 캔버스 영역 */
+    #canvas-wrap {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      background: #6ec6ff;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 화면 흔들림 효과 */
+    .shake {
+      animation: screenShake 0.28s ease-in-out;
+    }
+
+    @keyframes screenShake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-6px, 4px); }
+      40% { transform: translate(6px, -4px); }
+      60% { transform: translate(-4px, -3px); }
+      80% { transform: translate(4px, 3px); }
+    }
+
+    /* 오버레이 화면 (시작 / 게임오버) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 21, 32, 0.88);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+      z-index: 20;
+      overflow-y: auto;
+    }
+
+    .overlay.active {
+      display: flex;
+    }
+
+    .title {
+      font-size: clamp(24px, 4.5vw, 38px);
+      font-weight: 900;
+      color: #8ce99a;
+      text-shadow: 0 3px 0 #2b8a3e;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      font-size: clamp(13px, 2.4vw, 16px);
+      color: #d0ebff;
+      max-width: 560px;
+      line-height: 1.5;
+      margin-bottom: 16px;
+    }
+
+    .guide-card {
+      background: #1e2838;
+      border: 2px solid #3a4d6b;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 13.5px;
+      color: #e9ecef;
+      max-width: 560px;
+      width: 100%;
+      text-align: left;
+      line-height: 1.6;
+      margin-bottom: 18px;
+    }
+
+    .btn {
+      background: #37b24d;
+      color: #fff;
+      border: none;
+      border-bottom: 4px solid #2b8a3e;
+      border-radius: 10px;
+      padding: 12px 26px;
+      font-size: 17px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #40c057;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(2px);
+      border-bottom-width: 2px;
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      background: #339af0;
+      border-bottom-color: #1c7ed6;
+      margin-left: 8px;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: #4dabf7;
+    }
+
+    /* 랭킹 섹션 */
+    .ranking-box {
+      background: #18202c;
+      border: 2px solid #384963;
+      border-radius: 10px;
+      padding: 14px 18px;
+      width: 100%;
+      max-width: 440px;
+      margin-top: 14px;
+      text-align: left;
+    }
+
+    .ranking-title {
+      font-size: 16px;
+      font-weight: bold;
+      color: #ffd43b;
+      margin-bottom: 10px;
+      text-align: center;
+    }
+
+    .rank-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .rank-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: #222d3d;
+      margin-bottom: 6px;
+      font-size: 14px;
+    }
+
+    .rank-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .rank-name {
+      font-weight: bold;
+      color: #ffffff;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 210px;
+    }
+
+    .rank-score {
+      color: #ffd43b;
+      font-weight: bold;
+    }
+
+    .rank-form {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+
+    .rank-input {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 2px solid #4c6285;
+      background: #121720;
+      color: #fff;
+      font-size: 15px;
+      width: 180px;
+      outline: none;
+    }
+
+    .rank-input:focus {
+      border-color: #63e6be;
+    }
+
+    .status-msg {
+      font-size: 13px;
+      color: #74c0fc;
+      min-height: 18px;
+      margin-top: 6px;
+      text-align: center;
+    }
+
+    /* 모바일 및 화면 터치 컨트롤 */
+    #touch-controls {
+      display: none;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 14px;
+      background: #141a24;
+      border-top: 2px solid #2e3b52;
+      gap: 10px;
+      z-index: 10;
+    }
+
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 46px);
+      grid-template-rows: repeat(2, 42px);
+      gap: 5px;
+    }
+
+    .t-btn {
+      background: #2b384e;
+      color: #fff;
+      border: 1px solid #4c6285;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .t-btn:active {
+      background: #495e82;
+    }
+
+    .action-btns {
+      display: flex;
+      gap: 8px;
+    }
+
+    .act-btn {
+      padding: 12px 16px;
+      border-radius: 10px;
+      border: none;
+      font-weight: bold;
+      font-size: 14px;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    .btn-mine { background: #e67700; }
+    .btn-jump { background: #1c7ed6; }
+
+    /* 작은 화면(스마트폰 세로 등) 대응 */
+    @media (max-width: 720px) {
+      #game-container {
+        border-radius: 0;
+        border-width: 0;
+        max-height: 100%;
+      }
+
+      #touch-controls {
+        display: flex;
+      }
+
+      #hud {
+        padding: 7px 10px;
+        font-size: 12px;
+      }
+
+      .hud-box {
+        padding: 4px 8px;
+      }
+    }
+
+    /* 가로 모드에서 높이가 낮을 때 */
+    @media (max-height: 480px) {
+      #hud {
+        padding: 4px 10px;
+        font-size: 12px;
+      }
+      .dpad {
+        grid-template-columns: repeat(3, 40px);
+        grid-template-rows: repeat(2, 34px);
+      }
+      .act-btn {
+        padding: 8px 12px;
+        font-size: 12.5px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container">
+    <!-- 상단 HUD -->
+    <div id="hud">
+      <div class="hud-box hud-score">💎 점수: <span id="hud-score">0</span></div>
+      <div class="hud-box hud-hp">❤️ 목숨: <span id="hud-hp">3</span></div>
+      <div class="hud-box hud-gear">
+        ⚔️ 검: <span id="hud-sword">없음</span> · 🛡️ 갑옷: <span id="hud-armor">없음</span>
+      </div>
+      <div class="hud-box hud-time">⏱️ 시간: <span id="hud-time">90</span>초</div>
+    </div>
+
+    <!-- 게임 화면 캔버스 -->
+    <div id="canvas-wrap">
+      <canvas id="gameCanvas" width="800" height="460"></canvas>
+
+      <!-- 시작 화면 -->
+      <div id="start-screen" class="overlay active">
+        <div class="title">⛏️ 코우미의 크래프트 마이너</div>
+        <div class="subtitle">
+          90초 동안 블록을 캐고, 가끔 떨어지는 <b>보급상자</b>를 열어 검과 갑옷을 장착해 봐!
+        </div>
+        <div class="guide-card">
+          • <b>이동 / 점프:</b> ← ↑ → ↓ 또는 W A S D (모바일은 아래 버튼/터치)<br />
+          • <b>블록 캐기 &amp; 몬스터 공격:</b> Spacebar 또는 화면 클릭/터치<br />
+          • <b>보급상자(약 14초마다 낙하):</b> 상자를 열면 랜덤으로 <b>검</b>(나무검/철검/다이아검)이나 <b>갑옷</b>(가죽/철/다이아갑옷)이 실제로 장착돼요!<br />
+          • <b>몬스터 체력:</b> 슬라임(HP 2), 좀비(HP 3) · 제한 시간 <b>90초</b>!
+        </div>
+        <button id="btn-start" class="btn">게임 시작하기</button>
+
+        <div class="ranking-box" style="margin-top: 18px;">
+          <div class="ranking-title">🏆 실시간 TOP 3 랭킹</div>
+          <ul id="start-rank-list" class="rank-list">
+            <li class="rank-item"><span>불러오는 중...</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 게임 오버 화면 -->
+      <div id="gameover-screen" class="overlay">
+        <div class="title" style="color: #ff8787; text-shadow: 0 3px 0 #c92a2a;">GAME OVER</div>
+        <div id="final-summary" class="subtitle" style="margin-bottom: 10px;">
+          최종 점수: 0점
+        </div>
+
+        <div class="rank-form">
+          <input
+            id="nickname-input"
+            class="rank-input"
+            type="text"
+            maxlength="6"
+            placeholder="닉네임 (2~6자)"
+            autocomplete="off"
+          />
+          <button id="btn-save-rank" class="btn">기록 등록하기</button>
+        </div>
+        <div id="rank-status" class="status-msg"></div>
+
+        <div class="ranking-box">
+          <div class="ranking-title">🏆 실시간 TOP 3 랭킹</div>
+          <ul id="gameover-rank-list" class="rank-list">
+            <li class="rank-item"><span>불러오는 중...</span></li>
+          </ul>
+        </div>
+
+        <div style="margin-top: 14px;">
+          <button id="btn-restart" class="btn">다시 플레이</button>
+          <button id="btn-home" class="btn btn-secondary">시작 화면</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 스마트폰/터치 조작 패드 -->
+    <div id="touch-controls">
+      <div class="dpad">
+        <div></div>
+        <button class="t-btn" id="t-up" aria-label="위">▲</button>
+        <div></div>
+        <button class="t-btn" id="t-left" aria-label="왼쪽">◀</button>
+        <button class="t-btn" id="t-down" aria-label="아래">▼</button>
+        <button class="t-btn" id="t-right" aria-label="오른쪽">▶</button>
+      </div>
+      <div class="action-btns">
+        <button class="act-btn btn-jump" id="t-jump">점프</button>
+        <button class="act-btn btn-mine" id="t-act">⛏️ 캐기/공격</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. Firebase Realtime Database 고정 방 설정
+    // =========================================================
+    const FIREBASE_DB_URL = "https://top3-278a0-default-rtdb.firebaseio.com";
+    // 친구들과 게임 이름이 같아도 랭킹이 섞이지 않도록 고정된 고유 방 ID를 사용합니다.
+    const GAME_ROOM_ID = "mc_craft_runner_9x4k2m";
+
+    function getRankingEndpoint() {
+      return `${FIREBASE_DB_URL}/${GAME_ROOM_ID}/top3.json`;
+    }
+
+    // HTML 태그 실행 방지 함수 (XSS 예방)
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    // 닉네임 유효성 검사 (한글, 영문, 숫자 2~6글자)
+    function validateNickname(raw) {
+      const trimmed = raw.trim();
+      const regex = /^[가-힣a-zA-Z0-9]{2,6}$/;
+      if (!regex.test(trimmed)) {
+        return { valid: false, message: "닉네임은 한글/영문/숫자 2~6글자로 입력해 주세요!" };
+      }
+      return { valid: true, value: trimmed };
+    }
+
+    // TOP 3 랭킹 불러오기 (GET)
+    async function fetchTop3() {
+      const res = await fetch(getRankingEndpoint(), { cache: "no-store" });
+      if (!res.ok) throw new Error("랭킹 조회 실패");
+      const data = await res.json();
+      if (!Array.isArray(data)) return [];
+      return data
+        .filter((item) => item && typeof item.name === "string" && typeof item.score === "number")
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3);
+    }
+
+    // 랭킹 화면 렌더링 (1등, 2등, 3등만 표시)
+    function renderRankingLists(list) {
+      const medals = ["🥇", "🥈", "🥉"];
+      const targets = [
+        document.getElementById("start-rank-list"),
+        document.getElementById("gameover-rank-list")
+      ];
+
+      const html = [0, 1, 2].map((idx) => {
+        const entry = list[idx];
+        if (!entry) {
+          return `
+            <li class="rank-item">
+              <span>${medals[idx]} <span class="rank-name" style="color:#868e96;">빈 자리</span></span>
+              <span class="rank-score" style="color:#868e96;">- 점</span>
+            </li>
+          `;
+        }
+        return `
+          <li class="rank-item">
+            <span>${medals[idx]} <span class="rank-name">${escapeHtml(entry.name)}</span></span>
+            <span class="rank-score">${Number(entry.score).toLocaleString()}점</span>
+          </li>
+        `;
+      }).join("");
+
+      targets.forEach((ul) => {
+        if (ul) ul.innerHTML = html;
+      });
+    }
+
+    async function refreshRankingUI() {
+      try {
+        const top3 = await fetchTop3();
+        renderRankingLists(top3);
+      } catch (err) {
+        console.error(err);
+        renderRankingLists([]);
+      }
+    }
+
+    // 점수 저장 (기존 TOP 3 GET -> 합치고 정렬 -> 상위 3개 PUT)
+    let isSavingRank = false;
+    async function saveRanking(nickname, score) {
+      if (isSavingRank) return;
+      isSavingRank = true;
+
+      const saveBtn = document.getElementById("btn-save-rank");
+      const statusEl = document.getElementById("rank-status");
+      saveBtn.disabled = true;
+      statusEl.textContent = "랭킹 서버에 저장 중...";
+
+      try {
+        const currentTop3 = await fetchTop3();
+        const combined = [
+          ...currentTop3,
+          { name: nickname, score: Number(score), updatedAt: Date.now() }
+        ]
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 3);
+
+        const putRes = await fetch(getRankingEndpoint(), {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(combined)
+        });
+
+        if (!putRes.ok) throw new Error("랭킹 저장 실패");
+
+        renderRankingLists(combined);
+        statusEl.style.color = "#63e6be";
+        statusEl.textContent = "TOP 3 랭킹이 업데이트되었습니다!";
+      } catch (err) {
+        console.error(err);
+        statusEl.style.color = "#ff8787";
+        statusEl.textContent = "저장에 실패했어요. 잠시 후 다시 시도해 주세요.";
+        saveBtn.disabled = false;
+      } finally {
+        isSavingRank = false;
+      }
+    }
+
+    // =========================================================
+    // 2. 게임 상태 및 블록/몬스터/장비 보급상자 설정
+    // =========================================================
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const canvasWrap = document.getElementById("canvas-wrap");
+
+    const TILE_SIZE = 40;
+    const COLS = 20; // 800px
+    const ROWS = 11; // 440px (여백 포함 460px)
+    const INITIAL_TIME = 90;
+    const SUPPLY_DROP_INTERVAL = 14.0; // 보급상자 낙하 간격 (기존보다 여유 있게 14초)
+
+    const BLOCK_TYPES = {
+      DIRT:    { name: "흙블록",       color: "#8b5a2b", topColor: "#51cf66", hp: 1, points: 10 },
+      WOOD:    { name: "참나무블록",   color: "#a06b37", topColor: "#c48b52", hp: 1, points: 15 },
+      GOLD:    { name: "금광석",       color: "#7a7d85", topColor: "#ffd43b", hp: 2, points: 30 },
+      DIAMOND: { name: "다이아몬드",   color: "#6c7078", topColor: "#3bc9db", hp: 3, points: 60 },
+      HEART:   { name: "하트블록",     color: "#a61e4d", topColor: "#ff6b6b", hp: 1, points: 20, heal: 1 }
+    };
+
+    // 보급상자에서 랜덤으로 나오는 실제 검/갑옷 장비 목록
+    const SWORD_ITEMS = [
+      { id: "WOOD_SWORD",    name: "나무검",       dmg: 2, reachBonus: 8,  bladeColor: "#c48b52", hiltColor: "#5c3d1e", weight: 0.50 },
+      { id: "IRON_SWORD",    name: "철검",         dmg: 3, reachBonus: 14, bladeColor: "#dee2e6", hiltColor: "#868e96", weight: 0.35 },
+      { id: "DIAMOND_SWORD", name: "다이아검",     dmg: 4, reachBonus: 20, bladeColor: "#3bc9db", hiltColor: "#1864ab", weight: 0.15 }
+    ];
+
+    const ARMOR_ITEMS = [
+      { id: "LEATHER_ARMOR", name: "가죽갑옷",     shield: 1, armorColor: "#a06b37", trimColor: "#5c3d1e", weight: 0.50 },
+      { id: "IRON_ARMOR",    name: "철갑옷",       shield: 2, armorColor: "#ced4da", trimColor: "#868e96", weight: 0.35 },
+      { id: "DIAMOND_ARMOR", name: "다이아갑옷",   shield: 3, armorColor: "#3bc9db", trimColor: "#1098ad", weight: 0.15 }
+    ];
+
+    let gameState = "START"; // "START" | "PLAYING" | "GAMEOVER"
+    let score = 0;
+    let hp = 3;
+    const MAX_HP = 5;
+
+    // 장착 중인 진짜 검 & 갑옷
+    let equippedSword = null; // { id, name, dmg, reachBonus, bladeColor, hiltColor }
+    let equippedArmor = null; // { id, name, shield, armorColor, trimColor }
+    let armorShield = 0;    // 현재 갑옷이 막아줄 수 있는 남은 피격 횟수
+
+    let timeLeft = INITIAL_TIME;
+    let lastTimestamp = 0;
+    let monsterSpawnTimer = 0;
+    let blockRespawnTimer = 0;
+    let supplyDropTimer = 0;
+
+    // 플레이어 상태
+    const player = {
+      x: 120,
+      y: 240,
+      w: 28,
+      h: 36,
+      vx: 0,
+      vy: 0,
+      speed: 230,
+      jumpPower: -430,
+      onGround: false,
+      facing: 1,
+      invulnTimer: 0,
+      swingTimer: 0
+    };
+
+    // 입력 상태
+    const keys = {
+      left: false,
+      right: false,
+      up: false,
+      down: false
+    };
+
+    let blocks = [];      // { col, row, type, hp, maxHp, isFloor }
+    let monsters = [];    // { x, y, w, h, vx, type, hp, maxHp, flashTimer }
+    let supplyCrates = [];// { x, y, w, h, vy, landed } (진짜 나무 보급상자)
+    let particles = [];   // { x, y, vx, vy, color, life }
+    let popups = [];      // { x, y, text, color, life }
+
+    function triggerShake() {
+      canvasWrap.classList.remove("shake");
+      void canvasWrap.offsetWidth;
+      canvasWrap.classList.add("shake");
+    }
+
+    function addPopup(x, y, text, color = "#fff") {
+      popups.push({ x, y, text, color, life: 1.0 });
+    }
+
+    function spawnParticles(x, y, color, count = 8) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+        const spd = 60 + Math.random() * 120;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd - 50,
+          color,
+          life: 0.45 + Math.random() * 0.25
+        });
+      }
+    }
+
+    function pickRandomBlockType() {
+      const r = Math.random();
+      if (r < 0.36) return "DIRT";
+      if (r < 0.62) return "WOOD";
+      if (r < 0.82) return "GOLD";
+      if (r < 0.94) return "DIAMOND";
+      return "HEART";
+    }
+
+    function pickWeightedItem(table) {
+      const r = Math.random();
+      let acc = 0;
+      for (const item of table) {
+        acc += item.weight;
+        if (r <= acc) return item;
+      }
+      return table[table.length - 1];
+    }
+
+    function getCurrentAttackDamage() {
+      return equippedSword ? equippedSword.dmg : 1;
+    }
+
+    function getCurrentReachBonus() {
+      return equippedSword ? equippedSword.reachBonus : 0;
+    }
+
+    // 맵 초기화 (바닥 + 채굴 가능한 블록들)
+    function initWorld() {
+      blocks = [];
+      monsters = [];
+      supplyCrates = [];
+      particles = [];
+      popups = [];
+
+      // 바닥층 (row 9, 10)
+      for (let c = 0; c < COLS; c++) {
+        blocks.push({ col: c, row: 9, type: "DIRT", hp: 1, maxHp: 1, isFloor: true });
+        blocks.push({ col: c, row: 10, type: "WOOD", hp: 1, maxHp: 1, isFloor: true });
+      }
+
+      // 공중/중간 채굴 블록 배치
+      for (let r = 4; r <= 8; r++) {
+        for (let c = 2; c < COLS - 1; c++) {
+          if (Math.random() < 0.34) {
+            const tKey = pickRandomBlockType();
+            const info = BLOCK_TYPES[tKey];
+            blocks.push({
+              col: c,
+              row: r,
+              type: tKey,
+              hp: info.hp,
+              maxHp: info.hp,
+              isFloor: false
+            });
+          }
+        }
+      }
+
+      player.x = 80;
+      player.y = 220;
+      player.vx = 0;
+      player.vy = 0;
+      player.onGround = false;
+      player.facing = 1;
+      player.invulnTimer = 0;
+      player.swingTimer = 0;
+    }
+
+    function updateHUD() {
+      document.getElementById("hud-score").textContent = score.toLocaleString();
+      document.getElementById("hud-hp").textContent = hp;
+      document.getElementById("hud-sword").textContent = equippedSword
+        ? `${equippedSword.name}(+${equippedSword.dmg})`
+        : "없음";
+      document.getElementById("hud-armor").textContent = equippedArmor
+        ? `${equippedArmor.name}(방어 ${armorShield})`
+        : "없음";
+      document.getElementById("hud-time").textContent = Math.max(0, Math.ceil(timeLeft));
+    }
+
+    function startGame() {
+      score = 0;
+      hp = 3;
+      equippedSword = null;
+      equippedArmor = null;
+      armorShield = 0;
+      timeLeft = INITIAL_TIME;
+      monsterSpawnTimer = 1.5;
+      blockRespawnTimer = 0;
+      supplyDropTimer = 8.0; // 첫 보급상자는 8초 뒤, 이후 14초마다 낙하
+      initWorld();
+      updateHUD();
+
+      gameState = "PLAYING";
+      document.getElementById("start-screen").classList.remove("active");
+      document.getElementById("gameover-screen").classList.remove("active");
+    }
+
+    async function endGame() {
+      if (gameState === "GAMEOVER") return;
+      gameState = "GAMEOVER";
+      updateHUD();
+
+      document.getElementById("final-summary").textContent =
+        `최종 점수: ${score.toLocaleString()}점 · 남은 목숨: ${hp}개`;
+      document.getElementById("rank-status").textContent = "";
+      document.getElementById("btn-save-rank").disabled = false;
+      document.getElementById("gameover-screen").classList.add("active");
+
+      await refreshRankingUI();
+    }
+
+    // =========================================================
+    // 3. 진짜 보급상자 낙하 & 랜덤 장비 장착 / 블록 캐기 / 공격
+    // =========================================================
+    function spawnSupplyCrate() {
+      const size = 32;
+      const margin = 45;
+      const x = margin + Math.random() * (COLS * TILE_SIZE - margin * 2 - size);
+
+      supplyCrates.push({
+        x,
+        y: -42,
+        w: size,
+        h: size,
+        vy: 66,
+        landed: false
+      });
+
+      addPopup(x + size / 2, 36, "📦 보급상자 낙하!", "#ffe066");
+    }
+
+    function openSupplyCrate(crate) {
+      const cx = crate.x + crate.w / 2;
+      const cy = crate.y + crate.h / 2;
+      score += 30;
+
+      // 50% 확률로 검 상자, 50% 확률로 갑옷 상자 중 랜덤 등급 장비 획득
+      if (Math.random() < 0.5) {
+        const pickedSword = pickWeightedItem(SWORD_ITEMS);
+        equippedSword = { ...pickedSword };
+        addPopup(cx, cy - 12, `⚔️ ${pickedSword.name} 장착!`, pickedSword.bladeColor);
+        spawnParticles(cx, cy, pickedSword.bladeColor, 14);
+      } else {
+        const pickedArmor = pickWeightedItem(ARMOR_ITEMS);
+        equippedArmor = { ...pickedArmor };
+        armorShield = pickedArmor.shield;
+        addPopup(cx, cy - 12, `🛡️ ${pickedArmor.name} 착용!`, pickedArmor.armorColor);
+        spawnParticles(cx, cy, pickedArmor.armorColor, 14);
+      }
+
+      updateHUD();
+    }
+
+    function performAction() {
+      if (gameState !== "PLAYING") return;
+      player.swingTimer = 0.18;
+
+      const dmg = getCurrentAttackDamage();
+      const reachWidth = 36 + getCurrentReachBonus();
+      const reachX = player.facing === 1 ? player.x + player.w : player.x - reachWidth;
+      const reachY = player.y - 6;
+      const reachH = player.h + 12;
+
+      // 1) 몬스터 먼저 공격 판정
+      for (let i = monsters.length - 1; i >= 0; i--) {
+        const m = monsters[i];
+        if (
+          reachX < m.x + m.w &&
+          reachX + reachWidth > m.x &&
+          reachY < m.y + m.h &&
+          reachY + reachH > m.y
+        ) {
+          m.hp -= dmg;
+          m.flashTimer = 0.16;
+          m.vx = player.facing * 165;
+          spawnParticles(m.x + m.w / 2, m.y + m.h / 2, "#ffd43b", 7);
+
+          if (m.hp <= 0) {
+            const pts = m.type === "ZOMBIE" ? 60 : 30;
+            score += pts;
+            updateHUD();
+            addPopup(m.x + m.w / 2, m.y, `+${pts}`, "#ffd43b");
+            spawnParticles(m.x + m.w / 2, m.y + m.h / 2, m.type === "ZOMBIE" ? "#74b816" : "#51cf66", 14);
+            monsters.splice(i, 1);
+          } else {
+            addPopup(m.x + m.w / 2, m.y, `-${dmg} (HP ${m.hp})`, "#ffe066");
+          }
+          return;
+        }
+      }
+
+      // 2) 앞쪽 블록 캐기 판정
+      const targetCenterX = player.facing === 1
+        ? player.x + player.w + 16
+        : player.x - 16;
+      const targetCenterY = player.y + player.h * 0.5;
+      const targetCol = Math.floor(targetCenterX / TILE_SIZE);
+      const targetRow = Math.floor(targetCenterY / TILE_SIZE);
+
+      const bIdx = blocks.findIndex((b) => b.col === targetCol && b.row === targetRow);
+      if (bIdx !== -1) {
+        const blk = blocks[bIdx];
+        const info = BLOCK_TYPES[blk.type];
+        blk.hp -= dmg;
+
+        const bx = blk.col * TILE_SIZE + TILE_SIZE / 2;
+        const by = blk.row * TILE_SIZE + TILE_SIZE / 2;
+
+        if (blk.hp <= 0) {
+          score += info.points;
+          if (info.heal && hp < MAX_HP) {
+            hp += 1;
+            addPopup(bx, by - 10, "❤️ +1", "#ff6b6b");
+          } else {
+            addPopup(bx, by - 10, `+${info.points}`, info.topColor);
+          }
+          updateHUD();
+          spawnParticles(bx, by, info.topColor, 10);
+          blocks.splice(bIdx, 1);
+        } else {
+          spawnParticles(bx, by, info.color, 5);
+          addPopup(bx, by - 8, `${blk.hp} 남음`, "#f1f3f5");
+        }
+      }
+    }
+
+    function spawnMonster() {
+      const fromRight = Math.random() < 0.75;
+      const isZombie = Math.random() < 0.35;
+      const size = isZombie ? 34 : 30;
+      const x = fromRight ? COLS * TILE_SIZE - size - 4 : 4;
+      const y = 9 * TILE_SIZE - size; // 바닥 위
+      const speed = isZombie ? 92 : 74;
+      // 몬스터 체력 증가 (슬라임: 2, 좀비: 3)
+      const maxHp = isZombie ? 3 : 2;
+
+      monsters.push({
+        x,
+        y,
+        w: size,
+        h: size,
+        vx: fromRight ? -speed : speed,
+        type: isZombie ? "ZOMBIE" : "SLIME",
+        hp: maxHp,
+        maxHp,
+        flashTimer: 0
+      });
+    }
+
+    function respawnSomeBlocks() {
+      const activeCount = blocks.filter((b) => !b.isFloor).length;
+      if (activeCount >= 22) return;
+
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const c = 2 + Math.floor(Math.random() * (COLS - 3));
+        const r = 4 + Math.floor(Math.random() * 5);
+        const occupied = blocks.some((b) => b.col === c && b.row === r);
+        const onPlayer =
+          player.x < (c + 1) * TILE_SIZE &&
+          player.x + player.w > c * TILE_SIZE &&
+          player.y < (r + 1) * TILE_SIZE &&
+          player.y + player.h > r * TILE_SIZE;
+
+        if (!occupied && !onPlayer) {
+          const tKey = pickRandomBlockType();
+          const info = BLOCK_TYPES[tKey];
+          blocks.push({ col: c, row: r, type: tKey, hp: info.hp, maxHp: info.hp, isFloor: false });
+          break;
+        }
+      }
+    }
+
+    // =========================================================
+    // 4. 물리 및 게임 루프 업데이트
+    // =========================================================
+    function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+      return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+    }
+
+    function updateGame(dt) {
+      if (gameState !== "PLAYING") return;
+
+      // 남은 시간 감소
+      timeLeft -= dt;
+      updateHUD();
+      if (timeLeft <= 0) {
+        endGame();
+        return;
+      }
+
+      if (player.invulnTimer > 0) player.invulnTimer -= dt;
+      if (player.swingTimer > 0) player.swingTimer -= dt;
+
+      // 좌우 이동
+      player.vx = 0;
+      if (keys.left) {
+        player.vx = -player.speed;
+        player.facing = -1;
+      }
+      if (keys.right) {
+        player.vx = player.speed;
+        player.facing = 1;
+      }
+
+      // 점프 (W, 위쪽 화살표, 또는 점프 버튼)
+      if (keys.up && player.onGround) {
+        player.vy = player.jumpPower;
+        player.onGround = false;
+      }
+
+      // 중력 적용
+      player.vy += 1050 * dt;
+      if (player.vy > 620) player.vy = 620;
+
+      // X축 이동 및 블록 충돌
+      player.x += player.vx * dt;
+      if (player.x < 0) player.x = 0;
+      if (player.x + player.w > COLS * TILE_SIZE) {
+        player.x = COLS * TILE_SIZE - player.w;
+      }
+
+      for (const b of blocks) {
+        const bx = b.col * TILE_SIZE;
+        const by = b.row * TILE_SIZE;
+        if (rectsOverlap(player.x, player.y, player.w, player.h, bx, by, TILE_SIZE, TILE_SIZE)) {
+          if (player.vx > 0) player.x = bx - player.w;
+          else if (player.vx < 0) player.x = bx + TILE_SIZE;
+        }
+      }
+
+      // Y축 이동 및 블록 충돌
+      player.y += player.vy * dt;
+      player.onGround = false;
+      if (player.y < 0) {
+        player.y = 0;
+        player.vy = 0;
+      }
+
+      for (const b of blocks) {
+        const bx = b.col * TILE_SIZE;
+        const by = b.row * TILE_SIZE;
+        if (rectsOverlap(player.x, player.y, player.w, player.h, bx, by, TILE_SIZE, TILE_SIZE)) {
+          if (player.vy > 0) {
+            player.y = by - player.h;
+            player.vy = 0;
+            player.onGround = true;
+          } else if (player.vy < 0) {
+            player.y = by + TILE_SIZE;
+            player.vy = 0;
+          }
+        }
+      }
+
+      // 보급상자 낙하 타이머 (14초 간격)
+      supplyDropTimer -= dt;
+      if (supplyDropTimer <= 0) {
+        spawnSupplyCrate();
+        supplyDropTimer = SUPPLY_DROP_INTERVAL;
+      }
+
+      // 보급상자 낙하 및 획득 체크
+      for (let i = supplyCrates.length - 1; i >= 0; i--) {
+        const crate = supplyCrates[i];
+        if (!crate.landed) {
+          crate.y += crate.vy * dt;
+          for (const b of blocks) {
+            const bx = b.col * TILE_SIZE;
+            const by = b.row * TILE_SIZE;
+            if (rectsOverlap(crate.x, crate.y, crate.w, crate.h, bx, by, TILE_SIZE, TILE_SIZE)) {
+              crate.y = by - crate.h;
+              crate.landed = true;
+              break;
+            }
+          }
+          if (crate.y + crate.h >= 9 * TILE_SIZE) {
+            crate.y = 9 * TILE_SIZE - crate.h;
+            crate.landed = true;
+          }
+        }
+
+        if (rectsOverlap(player.x, player.y, player.w, player.h, crate.x, crate.y, crate.w, crate.h)) {
+          openSupplyCrate(crate);
+          supplyCrates.splice(i, 1);
+        }
+      }
+
+      // 몬스터 생성 및 이동
+      monsterSpawnTimer -= dt;
+      if (monsterSpawnTimer <= 0) {
+        spawnMonster();
+        monsterSpawnTimer = Math.max(1.5, 3.0 - (INITIAL_TIME - timeLeft) * 0.015);
+      }
+
+      blockRespawnTimer += dt;
+      if (blockRespawnTimer >= 1.6) {
+        blockRespawnTimer = 0;
+        respawnSomeBlocks();
+      }
+
+      for (let i = monsters.length - 1; i >= 0; i--) {
+        const m = monsters[i];
+        if (m.flashTimer > 0) m.flashTimer -= dt;
+        m.x += m.vx * dt;
+
+        // 화면 양끝 반전
+        if (m.x <= 0) {
+          m.x = 0;
+          m.vx = Math.abs(m.vx);
+        } else if (m.x + m.w >= COLS * TILE_SIZE) {
+          m.x = COLS * TILE_SIZE - m.w;
+          m.vx = -Math.abs(m.vx);
+        }
+
+        // 플레이어 충돌 체크 (장착한 갑옷 방어막이 있으면 먼저 방어)
+        if (
+          player.invulnTimer <= 0 &&
+          rectsOverlap(player.x, player.y, player.w, player.h, m.x, m.y, m.w, m.h)
+        ) {
+          player.invulnTimer = 1.1;
+          player.vy = -240;
+
+          if (armorShield > 0 && equippedArmor) {
+            armorShield -= 1;
+            const armorLabel = equippedArmor.name;
+            if (armorShield <= 0) {
+              equippedArmor = null;
+            }
+            spawnParticles(player.x + player.w / 2, player.y + player.h / 2, "#63e6be", 12);
+            addPopup(player.x + player.w / 2, player.y - 10, `🛡️ ${armorLabel} 방어!`, "#63e6be");
+            updateHUD();
+          } else {
+            hp -= 1;
+            triggerShake();
+            spawnParticles(player.x + player.w / 2, player.y + player.h / 2, "#ff6b6b", 12);
+            addPopup(player.x + player.w / 2, player.y - 10, "피격! -1❤️", "#ff6b6b");
+            updateHUD();
+
+            if (hp <= 0) {
+              endGame();
+              return;
+            }
+          }
+        }
+      }
+
+      // 파티클 & 팝업 업데이트
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 320 * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const pop = popups[i];
+        pop.y -= 36 * dt;
+        pop.life -= dt;
+        if (pop.life <= 0) popups.splice(i, 1);
+      }
+    }
+
+    // =========================================================
+    // 5. 캔버스 렌더링 (블록, 진짜 보급상자, 검/갑옷 장착 캐릭터)
+    // =========================================================
+    function drawSupplyCrate(crate) {
+      const cx = crate.x + crate.w / 2;
+
+      // 낙하 중 낙하산 그리기
+      if (!crate.landed) {
+        ctx.fillStyle = "#fff9db";
+        ctx.beginPath();
+        ctx.arc(cx, crate.y - 10, 17, Math.PI, 0);
+        ctx.fill();
+        ctx.strokeStyle = "#d9480f";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(crate.x + 2, crate.y - 10);
+        ctx.lineTo(crate.x + 4, crate.y);
+        ctx.moveTo(crate.x + crate.w - 2, crate.y - 10);
+        ctx.lineTo(crate.x + crate.w - 4, crate.y);
+        ctx.stroke();
+      }
+
+      // 마인크래프트 나무 보급상자 본체
+      ctx.fillStyle = "#b07436";
+      ctx.fillRect(crate.x, crate.y, crate.w, crate.h);
+
+      // 상자 나무 결 / 철띠 장식
+      ctx.strokeStyle = "#5c3814";
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(crate.x + 1, crate.y + 1, crate.w - 2, crate.h - 2);
+
+      // 십자 보강대 및 중앙 자물쇠
+      ctx.fillStyle = "#8c5823";
+      ctx.fillRect(crate.x + 3, crate.y + crate.h * 0.44, crate.w - 6, 4);
+      ctx.fillStyle = "#ffd43b";
+      ctx.fillRect(cx - 4, crate.y + crate.h * 0.36, 8, 10);
+    }
+
+    function drawEquippedSword() {
+      if (!equippedSword) return;
+      const handX = player.facing === 1 ? player.x + player.w - 2 : player.x + 2;
+      const handY = player.y + 22;
+      const swingAngle = player.swingTimer > 0 ? (player.facing === 1 ? 0.75 : -0.75) : 0.15;
+
+      ctx.save();
+      ctx.translate(handX, handY);
+      ctx.rotate(player.facing * swingAngle);
+
+      // 검 손잡이
+      ctx.fillStyle = equippedSword.hiltColor;
+      ctx.fillRect(-3, 0, 6, 6);
+
+      // 검 가드
+      ctx.fillStyle = "#ffd43b";
+      ctx.fillRect(-7, -2, 14, 3);
+
+      // 검날 (오른쪽/왼쪽 방향에 맞춰 뻗음)
+      ctx.fillStyle = equippedSword.bladeColor;
+      if (player.facing === 1) {
+        ctx.fillRect(0, -18, 6, 16);
+        ctx.fillRect(6, -15, 4, 10);
+      } else {
+        ctx.fillRect(-6, -18, 6, 16);
+        ctx.fillRect(-10, -15, 4, 10);
+      }
+      ctx.restore();
+    }
+
+    function drawGame() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 하늘 & 구름 배경
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      skyGrad.addColorStop(0, "#4dabf7");
+      skyGrad.addColorStop(1, "#a5d8ff");
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 구름
+      ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+      ctx.fillRect(90, 50, 80, 24);
+      ctx.fillRect(360, 35, 110, 26);
+      ctx.fillRect(610, 62, 85, 22);
+
+      // 블록 그리기
+      for (const b of blocks) {
+        const x = b.col * TILE_SIZE;
+        const y = b.row * TILE_SIZE;
+        const info = BLOCK_TYPES[b.type];
+
+        ctx.fillStyle = info.color;
+        ctx.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+
+        // 상단 잔디/광물 포인트
+        ctx.fillStyle = info.topColor;
+        if (b.type === "DIRT" && b.row === 9) {
+          ctx.fillRect(x, y, TILE_SIZE, 10);
+        } else if (b.type === "GOLD" || b.type === "DIAMOND") {
+          ctx.fillRect(x + 8, y + 8, 10, 10);
+          ctx.fillRect(x + 21, y + 19, 11, 10);
+        } else if (b.type === "HEART") {
+          ctx.fillRect(x + 10, y + 10, 20, 20);
+        } else {
+          ctx.fillRect(x, y, TILE_SIZE, 6);
+        }
+
+        // 블록 테두리
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, y + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+      }
+
+      // 진짜 보급상자 그리기
+      for (const crate of supplyCrates) {
+        drawSupplyCrate(crate);
+      }
+
+      // 몬스터 그리기 + 체력 표시
+      for (const m of monsters) {
+        ctx.save();
+        if (m.flashTimer > 0) {
+          ctx.fillStyle = "#ffffff";
+        } else if (m.type === "ZOMBIE") {
+          ctx.fillStyle = "#5c940d";
+        } else {
+          ctx.fillStyle = "#40c057";
+        }
+        ctx.fillRect(m.x, m.y, m.w, m.h);
+
+        // 눈 표현
+        ctx.fillStyle = m.type === "ZOMBIE" ? "#ff6b6b" : "#111";
+        const eyeOffset = m.vx >= 0 ? 8 : -4;
+        ctx.fillRect(m.x + m.w * 0.35 + eyeOffset, m.y + 9, 5, 5);
+        ctx.fillRect(m.x + m.w * 0.65 + eyeOffset, m.y + 9, 5, 5);
+
+        // 몬스터 머리 위 체력바
+        const barW = m.w;
+        const barH = 5;
+        const ratio = Math.max(0, m.hp / m.maxHp);
+        ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+        ctx.fillRect(m.x, m.y - 9, barW, barH);
+        ctx.fillStyle = m.type === "ZOMBIE" ? "#ff8787" : "#69db7c";
+        ctx.fillRect(m.x, m.y - 9, barW * ratio, barH);
+        ctx.restore();
+      }
+
+      // 플레이어 그리기 (무적 시간 중 깜빡임)
+      const blinkSkip = player.invulnTimer > 0 && Math.floor(player.invulnTimer * 16) % 2 === 0;
+      if (!blinkSkip) {
+        // 몸통 (기본 파란 셔츠)
+        ctx.fillStyle = "#228be6";
+        ctx.fillRect(player.x + 4, player.y + 14, player.w - 8, player.h - 14);
+
+        // 장착한 갑옷(가죽/철/다이아 갑옷)을 몸통 위에 실제 갑옷 형태로 그리기
+        if (equippedArmor && armorShield > 0) {
+          ctx.fillStyle = equippedArmor.armorColor;
+          ctx.fillRect(player.x + 2, player.y + 14, player.w - 4, 15);
+          ctx.strokeStyle = equippedArmor.trimColor;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(player.x + 2, player.y + 14, player.w - 4, 15);
+          // 어깨 견갑 포인트
+          ctx.fillRect(player.x, player.y + 13, 5, 6);
+          ctx.fillRect(player.x + player.w - 5, player.y + 13, 5, 6);
+        }
+
+        // 머리 (피부색)
+        ctx.fillStyle = "#ffccd5";
+        ctx.fillRect(player.x + 3, player.y, player.w - 6, 15);
+
+        // 눈
+        ctx.fillStyle = "#18181b";
+        const lookX = player.facing === 1 ? player.x + 15 : player.x + 6;
+        ctx.fillRect(lookX, player.y + 5, 4, 4);
+
+        // 장착한 진짜 검 그리기
+        drawEquippedSword();
+
+        // 공격 휘두르기 이펙트
+        if (player.swingTimer > 0) {
+          const arcRadius = 18 + getCurrentReachBonus() * 0.45;
+          ctx.strokeStyle = equippedSword ? equippedSword.bladeColor : "#ffd43b";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          if (player.facing === 1) {
+            ctx.arc(player.x + player.w + 8, player.y + 16, arcRadius, -0.9, 0.9);
+          } else {
+            ctx.arc(player.x - 8, player.y + 16, arcRadius, Math.PI - 0.9, Math.PI + 0.9);
+          }
+          ctx.stroke();
+        }
+      }
+
+      // 파티클
+      for (const p of particles) {
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - 3, p.y - 3, 6, 6);
+      }
+
+      // 점수/피격/보급상자 팝업
+      ctx.font = "bold 14px 'Malgun Gothic', sans-serif";
+      ctx.textAlign = "center";
+      for (const pop of popups) {
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
+      }
+      ctx.textAlign = "left";
+    }
+
+    function loop(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+
+      updateGame(dt);
+      drawGame();
+
+      requestAnimationFrame(loop);
+    }
+
+    // =========================================================
+    // 6. 키보드, 마우스, 터치 및 버튼 이벤트 연결
+    // =========================================================
+    window.addEventListener("keydown", (e) => {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", " "].includes(e.key)) {
+        if (gameState === "PLAYING") e.preventDefault();
+      }
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
+      if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") keys.up = true;
+      if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") keys.down = true;
+      if (e.code === "Space") {
+        if (gameState === "PLAYING") {
+          e.preventDefault();
+          performAction();
+        }
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+      if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") keys.up = false;
+      if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") keys.down = false;
+    });
+
+    // 캔버스 클릭/터치 시 방향 전환 및 캐기/공격
+    canvas.addEventListener("pointerdown", (e) => {
+      if (gameState !== "PLAYING") return;
+      const rect = canvas.getBoundingClientRect();
+      const clickX = ((e.clientX - rect.left) / rect.width) * canvas.width;
+      player.facing = clickX >= player.x + player.w / 2 ? 1 : -1;
+      performAction();
+    });
+
+    // 모바일 터치 패드 바인딩
+    function bindHoldButton(id, keyName) {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      const press = (ev) => { ev.preventDefault(); keys[keyName] = true; };
+      const release = (ev) => { ev.preventDefault(); keys[keyName] = false; };
+      btn.addEventListener("pointerdown", press);
+      btn.addEventListener("pointerup", release);
+      btn.addEventListener("pointerleave", release);
+      btn.addEventListener("pointercancel", release);
+    }
+
+    bindHoldButton("t-left", "left");
+    bindHoldButton("t-right", "right");
+    bindHoldButton("t-up", "up");
+    bindHoldButton("t-down", "down");
+
+    document.getElementById("t-jump").addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      if (gameState === "PLAYING" && player.onGround) {
+        player.vy = player.jumpPower;
+        player.onGround = false;
+      }
+    });
+
+    document.getElementById("t-act").addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      performAction();
+    });
+
+    // 화면 전환 버튼
+    document.getElementById("btn-start").addEventListener("click", startGame);
+    document.getElementById("btn-restart").addEventListener("click", startGame);
+    document.getElementById("btn-home").addEventListener("click", async () => {
+      gameState = "START";
+      document.getElementById("gameover-screen").classList.remove("active");
+      document.getElementById("start-screen").classList.add("active");
+      await refreshRankingUI();
+    });
+
+    // 랭킹 등록 버튼
+    document.getElementById("btn-save-rank").addEventListener("click", async () => {
+      const input = document.getElementById("nickname-input");
+      const statusEl = document.getElementById("rank-status");
+      const check = validateNickname(input.value);
+      if (!check.valid) {
+        statusEl.style.color = "#ff8787";
+        statusEl.textContent = check.message;
+        return;
+      }
+      await saveRanking(check.value, score);
+    });
+
+    // 초기 세팅
+    initWorld();
+    refreshRankingUI();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

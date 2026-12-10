@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>마인크래프트 3D 서바이벌</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body { background: #121714; color: #f4f7f5; font-family: "Malgun Gothic", sans-serif; display: flex; justify-content: center; padding: 10px; min-height: 100vh; }
+    .container { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 10px; }
+    .hud { background: #1f2a24; border: 2px solid #40574b; border-radius: 10px; padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-weight: 800; }
+    .hud-group { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .hud-tag { background: rgba(0,0,0,0.35); padding: 5px 10px; border-radius: 7px; font-size: 0.9rem; }
+    .gold { color: #ffd43b; }
+    .green { color: #55ff55; }
+    .btn-sm { background: #2f4037; color: #fff; border: 2px solid #567365; border-radius: 7px; padding: 6px 10px; font-weight: 700; cursor: pointer; }
+    .stage { position: relative; width: 100%; height: 420px; background: #4fa4d8; border: 3px solid #4d695c; border-radius: 12px; overflow: hidden; }
+    .stage.shake { animation: shakeScreen 0.32s ease; }
+    @keyframes shakeScreen { 0%,100%{transform:translate(0,0)} 25%{transform:translate(-7px,4px)} 50%{transform:translate(7px,-4px)} 75%{transform:translate(-5px,-3px)} }
+    #gameCanvas { display: block; width: 100%; height: 100%; background: #4fa4d8; touch-action: none; cursor: grab; }
+    .crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); color: #fff; font-size: 20px; font-weight: 900; text-shadow: 0 0 4px #000; pointer-events: none; z-index: 5; }
+    .overlay { position: absolute; inset: 0; background: rgba(12,18,15,0.88); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; text-align: center; gap: 10px; z-index: 20; }
+    .overlay.hidden { display: none !important; }
+    .title { font-size: 1.55rem; font-weight: 900; color: #55ff55; text-shadow: 2px 2px 0 #164416; }
+    .title.dead { color: #ff6b6b; text-shadow: 2px 2px 0 #4d1414; }
+    .desc { font-size: 0.88rem; line-height: 1.5; color: #cbd8d1; max-width: 520px; }
+    .btn-primary { background: #3b9432; color: #fff; border: 2px solid #7ce070; border-radius: 8px; padding: 10px 22px; font-size: 1rem; font-weight: 900; cursor: pointer; }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .nick-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .nick-input { background: #0d1310; color: #fff; border: 2px solid #567365; border-radius: 8px; padding: 8px 12px; font-size: 0.95rem; font-weight: 700; width: 175px; }
+    .msg { min-height: 18px; font-size: 0.85rem; color: #ffd43b; font-weight: 700; }
+    .controls { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .dpad { display: grid; grid-template-columns: repeat(3,46px); grid-template-rows: repeat(2,42px); gap: 5px; }
+    .dpad-btn { background: #28362f; color: #fff; border: 2px solid #496356; border-radius: 8px; font-weight: 800; cursor: pointer; }
+    .dpad-empty { visibility: hidden; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .act-btn { background: #35473e; color: #fff; border: 2px solid #5d7d6d; border-radius: 8px; padding: 10px 14px; font-weight: 800; cursor: pointer; }
+    .act-btn.mine { background: #36872d; border-color: #79db6d; }
+    .ranking { background: #1f2a24; border: 2px solid #40574b; border-radius: 10px; padding: 12px; }
+    .ranking-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; flex-wrap: wrap; }
+    .room-badge { font-size: 0.75rem; color: #b3c4bc; background: rgba(0,0,0,0.3); padding: 3px 8px; border-radius: 999px; }
+    .ranking-list { list-style: none; display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; }
+    @media (max-width: 580px) { .stage { height: 320px; } .ranking-list { grid-template-columns: 1fr; } }
+    .ranking-item { background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="hud">
+      <div class="hud-group">
+        <span id="hudPhase" class="hud-tag green">대기 중</span>
+        <span class="hud-tag">목숨: <span id="hudHp">❤️❤️❤️</span></span>
+        <span class="hud-tag">점수: <span id="hudScore" class="gold">0</span></span>
+        <span class="hud-tag">생존: <span id="hudTime" class="green">0s</span></span>
+      </div>
+      <button id="btnSound" class="btn-sm" type="button">🔊 소리 ON</button>
+    </div>
+
+    <div id="stage" class="stage">
+      <canvas id="gameCanvas" width="760" height="420"></canvas>
+      <div class="crosshair">+</div>
+
+      <div id="startOverlay" class="overlay">
+        <div class="title">⛏️ 마인크래프트 3D 서바이벌</div>
+        <p class="desc">
+          <strong>WASD / 방향키</strong>로 3D 이동, <strong>Q / E 또는 드래그</strong>로 시점 회전,<br />
+          <strong>Space</strong> 점프, <strong>F / 클릭</strong>으로 블록 채굴!<br />
+          흙(+10) · 돌(+25) · 금(+60) · 다이아(+120)를 캐고 <strong>크리퍼</strong>를 피하세요!
+        </p>
+        <button id="btnStart" class="btn-primary" type="button">게임 시작하기</button>
+      </div>
+
+      <div id="overOverlay" class="overlay hidden">
+        <div class="title dead">💀 게임 오버</div>
+        <div id="finalScoreText" class="desc" style="font-size:1.1rem; color:#ffd43b; font-weight:800;">최종 점수: 0점</div>
+        <div class="nick-row">
+          <input id="nickInput" class="nick-input" type="text" maxlength="6" placeholder="닉네임 (2~6자)" />
+          <button id="btnSaveRank" class="btn-primary" type="button">기록 등록하기</button>
+        </div>
+        <div id="rankMsg" class="msg"></div>
+        <button id="btnRestart" class="btn-primary" type="button">다시 플레이</button>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="dpad">
+        <div class="dpad-empty"></div>
+        <button id="padUp" class="dpad-btn" type="button">▲</button>
+        <div class="dpad-empty"></div>
+        <button id="padLeft" class="dpad-btn" type="button">◀</button>
+        <button id="padDown" class="dpad-btn" type="button">▼</button>
+        <button id="padRight" class="dpad-btn" type="button">▶</button>
+      </div>
+      <div class="actions">
+        <button id="padTurnL" class="act-btn" type="button">↺ 시점</button>
+        <button id="padTurnR" class="act-btn" type="button">↻ 시점</button>
+        <button id="padJump" class="act-btn" type="button">🦘 점프</button>
+        <button id="padMine" class="act-btn mine" type="button">⛏️ 채굴</button>
+      </div>
+    </div>
+
+    <div class="ranking">
+      <div class="ranking-head">
+        <strong style="color:#ffd43b;">🏆 실시간 TOP 3 랭킹</strong>
+        <span class="room-badge">방 ID: mc_3d_survival_fixed_01</span>
+      </div>
+      <ul id="rankingList" class="ranking-list">
+        <li class="ranking-item"><span>🥇 기록 없음</span><span>-</span></li>
+        <li class="ranking-item"><span>🥈 기록 없음</span><span>-</span></li>
+        <li class="ranking-item"><span>🥉 기록 없음</span><span>-</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    const DB_URL = "https://top3-278a0-default-rtdb.firebaseio.com";
+    const GAME_ROOM_ID = "mc_3d_survival_fixed_01";
+    const RANK_URL = `${DB_URL}/${GAME_ROOM_ID}/top3.json`;
+    let isSavingRank = false;
+
+    function validNickname(raw) {
+      const s = String(raw || "").trim();
+      return /^[가-힣a-zA-Z0-9]{2,6}$/.test(s) ? s : null;
+    }
+
+    function renderTop3(items) {
+      const ul = document.getElementById("rankingList");
+      ul.innerHTML = "";
+      const medals = ["🥇", "🥈", "🥉"];
+      for (let i = 0; i < 3; i++) {
+        const li = document.createElement("li");
+        li.className = "ranking-item";
+        const left = document.createElement("span");
+        const right = document.createElement("span");
+        right.style.color = "#ffd43b";
+        if (items && items[i]) {
+          left.textContent = `${medals[i]} ${items[i].nickname}`;
+          right.textContent = `${Number(items[i].score).toLocaleString()}점`;
+        } else {
+          left.textContent = `${medals[i]} 기록 없음`;
+          right.textContent = "-";
+        }
+        li.appendChild(left);
+        li.appendChild(right);
+        ul.appendChild(li);
+      }
+    }
+
+    async function fetchTop3() {
+      try {
+        const res = await fetch(RANK_URL, { cache: "no-store" });
+        if (!res.ok) return [];
+        const data = await res.json();
+        if (!Array.isArray(data)) return [];
+        return data.filter((x) => x && typeof x.nickname === "string" && typeof x.score === "number")
+          .sort((a, b) => b.score - a.score).slice(0, 3);
+      } catch (_) { return []; }
+    }
+
+    async function saveTop3(nickname, finalScore) {
+      if (isSavingRank) return;
+      const btn = document.getElementById("btnSaveRank");
+      const msg = document.getElementById("rankMsg");
+      isSavingRank = true; btn.disabled = true; msg.textContent = "저장 중...";
+      try {
+        const prev = await fetchTop3();
+        const next = [...prev, { nickname, score: finalScore }].sort((a, b) => b.score - a.score).slice(0, 3);
+        const putRes = await fetch(RANK_URL, {
+          method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(next)
+        });
+        if (!putRes.ok) throw new Error("PUT 실패");
+        renderTop3(next); msg.textContent = "🎉 TOP 3 랭킹 등록 완료!";
+      } catch (_) {
+        msg.textContent = "⚠️ 저장 실패! 다시 시도해 주세요."; btn.disabled = false;
+      } finally { isSavingRank = false; }
+    }
+
+    let soundOn = true, audioCtx = null;
+    function playSound(freq, dur, type = "square") {
+      if (!soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+        osc.type = type; osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + dur);
+      } catch (_) {}
+    }
+
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function syncCanvasSize() {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        canvas.width = Math.round(rect.width);
+        canvas.height = Math.round(rect.height);
+      }
+    }
+    window.addEventListener("resize", syncCanvasSize);
+    syncCanvasSize();
+
+    const BLOCK_TYPES = {
+      1: { name: "흙", pts: 10, top: "#5cb844", side: "#7c4f2b", ore: null },
+      2: { name: "돌", pts: 25, top: "#868e96", side: "#6c757d", ore: null },
+      3: { name: "금", pts: 60, top: "#868e96", side: "#6c757d", ore: "#ffd43b" },
+      4: { name: "다이아", pts: 120, top: "#868e96", side: "#6c757d", ore: "#4dabf7" }
+    };
+
+    let gamePhase = "START", score = 0, hp = 3, aliveSec = 0, invuln = 0, creeperCooldown = 2.5;
+    const player = { x: 0, y: 0, z: -5, vy: 0, yaw: 0, grounded: true };
+    const inputState = { f: false, b: false, l: false, r: false, tl: false, tr: false };
+    let blocks = [], creepers = [], popups = [], idCounter = 1;
+
+    function createWorld() {
+      blocks = []; creepers = []; popups = [];
+      for (let gx = -6; gx <= 6; gx += 2) {
+        for (let gz = -2; gz <= 6; gz += 2) {
+          if (Math.hypot(gx - player.x, gz - player.z) < 2.5) continue;
+          const p = Math.random();
+          const t = p > 0.85 ? 4 : (p > 0.65 ? 3 : (p > 0.35 ? 2 : 1));
+          blocks.push({ id: idCounter++, x: gx, y: 0, z: gz, type: t });
+        }
+      }
+      creepers.push({ id: idCounter++, x: 2, y: 0, z: 3 });
+      creepers.push({ id: idCounter++, x: -4, y: 0, z: 5 });
+    }
+
+    function spawnCreeper() {
+      if (creepers.length >= 5) return;
+      const ang = Math.random() * Math.PI * 2;
+      const cx = Math.max(-7.5, Math.min(7.5, player.x + Math.cos(ang) * 6));
+      const cz = Math.max(-7.5, Math.min(7.5, player.z + Math.sin(ang) * 6));
+      if (Math.hypot(cx - player.x, cz - player.z) >= 3) creepers.push({ id: idCounter++, x: cx, y: 0, z: cz });
+    }
+
+    function project3D(wx, wy, wz) {
+      const dx = wx - player.x, dy = wy - (player.y + 1.5), dz = wz - player.z;
+      const cosA = Math.cos(-player.yaw), sinA = Math.sin(-player.yaw);
+      const rx = dx * cosA - dz * sinA, rz = dx * sinA + dz * cosA;
+      if (rz <= 0.2) return null;
+      const fov = Math.min(canvas.width, canvas.height) * 0.72;
+      return { x: canvas.width * 0.5 + (rx / rz) * fov, y: canvas.height * 0.5 - (dy / rz) * fov, z: rz };
+    }
+
+    function drawSafePoly(pts, fill, stroke) {
+      const valid = pts.filter(Boolean);
+      if (valid.length < 3) return;
+      ctx.beginPath(); ctx.moveTo(valid[0].x, valid[0].y);
+      for (let i = 1; i < valid.length; i++) ctx.lineTo(valid[i].x, valid[i].y);
+      ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+      ctx.strokeStyle = stroke || "rgba(0,0,0,0.45)"; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+
+    function drawBox(cx, baseY, cz, size, opt) {
+      const h = size * 0.5;
+      const t0 = project3D(cx - h, baseY + size, cz - h), t1 = project3D(cx + h, baseY + size, cz - h);
+      const t2 = project3D(cx + h, baseY + size, cz + h), t3 = project3D(cx - h, baseY + size, cz + h);
+      const b0 = project3D(cx - h, baseY, cz - h), b1 = project3D(cx + h, baseY, cz - h);
+      const b2 = project3D(cx + h, baseY, cz + h), b3 = project3D(cx - h, baseY, cz + h);
+      drawSafePoly([t0, t1, t2, t3], opt.top, opt.stroke);
+      drawSafePoly([t3, t2, b2, b3], opt.front || opt.side, opt.stroke);
+      drawSafePoly([t2, t1, b1, b2], opt.side, opt.stroke);
+      drawSafePoly([t0, t3, b3, b0], opt.side, opt.stroke);
+
+      if (t3 && t2 && b2 && b3 && (opt.ore || opt.creeper)) {
+        const minX = Math.min(t3.x, b2.x), minY = Math.min(t3.y, b2.y);
+        const w = Math.abs(b2.x - t3.x), hq = Math.abs(b2.y - t3.y);
+        if (w > 8 && hq > 8 && w < 260 && hq < 260) {
+          if (opt.ore) {
+            ctx.fillStyle = opt.ore;
+            ctx.fillRect(minX + w * 0.22, minY + hq * 0.22, w * 0.2, hq * 0.2);
+            ctx.fillRect(minX + w * 0.56, minY + hq * 0.56, w * 0.2, hq * 0.2);
+          } else if (opt.creeper) {
+            ctx.fillStyle = "#111";
+            ctx.fillRect(minX + w * 0.2, minY + hq * 0.24, w * 0.18, hq * 0.18);
+            ctx.fillRect(minX + w * 0.62, minY + hq * 0.24, w * 0.18, hq * 0.18);
+            ctx.fillRect(minX + w * 0.41, minY + hq * 0.44, w * 0.18, hq * 0.16);
+            ctx.fillRect(minX + w * 0.28, minY + hq * 0.56, w * 0.44, hq * 0.24);
+          }
+        }
+      }
+    }
+
+    function targetBlock() {
+      const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
+      let best = null, bestVal = Infinity;
+      for (const b of blocks) {
+        const dx = b.x - player.x, dz = b.z - player.z, d = Math.hypot(dx, dz);
+        if (d > 4.5) continue;
+        const align = (dx * fx + dz * fz) / (d || 1);
+        if (align > 0.25) { const val = d - align * 1.5; if (val < bestVal) { bestVal = val; best = b; } }
+      }
+      return best;
+    }
+
+    function mineBlock() {
+      if (gamePhase !== "PLAYING") return;
+      const b = targetBlock();
+      if (!b) return;
+      const info = BLOCK_TYPES[b.type];
+      score += info.pts; playSound(540 + b.type * 85, 0.09);
+      const sp = project3D(b.x, b.y + 1.1, b.z);
+      if (sp) popups.push({ x: sp.x, y: sp.y, text: `+${info.pts} ${info.name}`, color: info.ore || "#ffd43b", life: 0.8 });
+      blocks = blocks.filter((item) => item.id !== b.id);
+      if (blocks.length < 16) {
+        const rx = (Math.floor(Math.random() * 7) - 3) * 2, rz = (Math.floor(Math.random() * 7) - 2) * 2;
+        if (Math.hypot(rx - player.x, rz - player.z) > 2.5) {
+          const t = Math.random() > 0.85 ? 4 : (Math.random() > 0.6 ? 3 : (Math.random() > 0.35 ? 2 : 1));
+          blocks.push({ id: idCounter++, x: rx, y: 0, z: rz, type: t });
+        }
+      }
+      updateHud();
+    }
+
+    function jumpPlayer() {
+      if (gamePhase === "PLAYING" && player.grounded) { player.vy = 6.8; player.grounded = false; playSound(380, 0.08, "triangle"); }
+    }
+
+    function hurtPlayer() {
+      if (invuln > 0 || gamePhase !== "PLAYING") return;
+      hp -= 1; invuln = 1.2; playSound(150, 0.22, "sawtooth");
+      const box = document.getElementById("stage");
+      box.classList.remove("shake"); void box.offsetWidth; box.classList.add("shake");
+      popups.push({ x: canvas.width * 0.5, y: canvas.height * 0.45, text: "-1 ❤️ 크리퍼!", color: "#ff6b6b", life: 0.85 });
+      updateHud();
+      if (hp <= 0) endGame();
+    }
+
+    function updateHud() {
+      const phaseEl = document.getElementById("hudPhase");
+      phaseEl.textContent = gamePhase === "PLAYING" ? "▶ 플레이 중" : (gamePhase === "OVER" ? "종료" : "대기 중");
+      document.getElementById("hudHp").textContent = "❤️".repeat(Math.max(0, hp)) || "💔";
+      document.getElementById("hudScore").textContent = score.toLocaleString();
+      document.getElementById("hudTime").textContent = `${Math.floor(aliveSec)}s`;
+    }
+
+    function startGame() {
+      syncCanvasSize();
+      score = 0; hp = 3; aliveSec = 0; invuln = 0; creeperCooldown = 2.5;
+      player.x = 0; player.y = 0; player.z = -5; player.vy = 0; player.yaw = 0; player.grounded = true;
+      createWorld();
+      gamePhase = "PLAYING";
+      document.getElementById("startOverlay").classList.add("hidden");
+      document.getElementById("overOverlay").classList.add("hidden");
+      document.getElementById("rankMsg").textContent = "";
+      document.getElementById("btnSaveRank").disabled = false;
+      updateHud(); drawScene();
+      playSound(523, 0.1); playSound(659, 0.12);
+    }
+
+    function endGame() {
+      gamePhase = "OVER";
+      updateHud();
+      document.getElementById("finalScoreText").textContent = `최종 점수: ${score.toLocaleString()}점 (${Math.floor(aliveSec)}초 생존)`;
+      document.getElementById("overOverlay").classList.remove("hidden");
+      playSound(180, 0.25, "sawtooth");
+    }
+
+    function updateWorld(dt) {
+      if (gamePhase !== "PLAYING") return;
+      aliveSec += dt;
+      if (invuln > 0) invuln = Math.max(0, invuln - dt);
+      if (inputState.tl) player.yaw -= 2.1 * dt;
+      if (inputState.tr) player.yaw += 2.1 * dt;
+
+      const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
+      const rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
+      let mx = 0, mz = 0;
+      if (inputState.f) { mx += fx; mz += fz; }
+      if (inputState.b) { mx -= fx; mz -= fz; }
+      if (inputState.r) { mx += rx; mz += rz; }
+      if (inputState.l) { mx -= rx; mz -= rz; }
+
+      const mag = Math.hypot(mx, mz);
+      if (mag > 0) {
+        const nx = Math.max(-8, Math.min(8, player.x + (mx / mag) * 4.6 * dt));
+        const nz = Math.max(-8, Math.min(8, player.z + (mz / mag) * 4.6 * dt));
+        const blocked = blocks.some((b) => Math.abs(b.x - nx) < 1.1 && Math.abs(b.z - nz) < 1.1);
+        if (!blocked) { player.x = nx; player.z = nz; }
+      }
+
+      player.vy -= 18 * dt; player.y += player.vy * dt;
+      if (player.y <= 0) { player.y = 0; player.vy = 0; player.grounded = true; }
+
+      creeperCooldown -= dt;
+      if (creeperCooldown <= 0) { spawnCreeper(); creeperCooldown = 5.5; }
+
+      for (const c of creepers) {
+        const dx = player.x - c.x, dz = player.z - c.z, d = Math.hypot(dx, dz) || 1;
+        if (d > 0.2) { c.x += (dx / d) * 1.8 * dt; c.z += (dz / d) * 1.8 * dt; }
+        if (d < 1.15 && player.y < 1.1) hurtPlayer();
+      }
+      updateHud();
+    }
+
+    function drawScene() {
+      const w = canvas.width, h = canvas.height;
+      ctx.fillStyle = "#4fa4d8"; ctx.fillRect(0, 0, w, h * 0.5);
+      ctx.fillStyle = "#2f6f2b"; ctx.fillRect(0, h * 0.5, w, h * 0.5);
+
+      ctx.strokeStyle = "rgba(255,255,255,0.16)"; ctx.lineWidth = 1;
+      for (let g = -8; g <= 8; g += 2) {
+        const p1 = project3D(g, 0, -8), p2 = project3D(g, 0, 8);
+        if (p1 && p2) { ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke(); }
+        const p3 = project3D(-8, 0, g), p4 = project3D(8, 0, g);
+        if (p3 && p4) { ctx.beginPath(); ctx.moveTo(p3.x, p3.y); ctx.lineTo(p4.x, p4.y); ctx.stroke(); }
+      }
+
+      const aimed = targetBlock();
+      const list = [
+        ...blocks.map((b) => ({ kind: "b", dist: Math.hypot(b.x - player.x, b.z - player.z), obj: b })),
+        ...creepers.map((c) => ({ kind: "c", dist: Math.hypot(c.x - player.x, c.z - player.z), obj: c }))
+      ].sort((a, b) => b.dist - a.dist);
+
+      for (const item of list) {
+        if (item.kind === "b") {
+          const info = BLOCK_TYPES[item.obj.type];
+          drawBox(item.obj.x, item.obj.y, item.obj.z, 1.35, {
+            top: info.top, side: info.side, ore: info.ore,
+            stroke: aimed && aimed.id === item.obj.id ? "#ffffff" : "rgba(0,0,0,0.45)"
+          });
+        } else if (!(invuln > 0 && Math.floor(invuln * 16) % 2 === 0)) {
+          drawBox(item.obj.x, item.obj.y, item.obj.z, 1.45, {
+            top: "#4caf50", side: "#2e7d32", creeper: true, stroke: "#1b5e20"
+          });
+        }
+      }
+
+      ctx.font = "bold 15px sans-serif"; ctx.textAlign = "center";
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const p = popups[i]; p.y -= 0.6; p.life -= 0.016;
+        if (p.life <= 0) { popups.splice(i, 1); continue; }
+        ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, p.y);
+      }
+    }
+
+    let lastFrame = 0;
+    function tick(now) {
+      if (!lastFrame) lastFrame = now;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
+      lastFrame = now;
+      updateWorld(dt); drawScene();
+      requestAnimationFrame(tick);
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (document.activeElement && document.activeElement.tagName === "INPUT") {
+        if (e.key === "Enter") document.getElementById("btnSaveRank").click();
+        return;
+      }
+      if (gamePhase === "START" && (e.key === " " || e.key === "Enter")) { e.preventDefault(); startGame(); return; }
+      if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key)) e.preventDefault();
+      const k = e.key.toLowerCase();
+      if (k === "w" || e.key === "ArrowUp") inputState.f = true;
+      if (k === "s" || e.key === "ArrowDown") inputState.b = true;
+      if (k === "a" || e.key === "ArrowLeft") inputState.l = true;
+      if (k === "d" || e.key === "ArrowRight") inputState.r = true;
+      if (k === "q") inputState.tl = true;
+      if (k === "e") inputState.tr = true;
+      if (e.key === " ") jumpPlayer();
+      if (k === "f") mineBlock();
+    });
+
+    window.addEventListener("keyup", (e) => {
+      const k = e.key.toLowerCase();
+      if (k === "w" || e.key === "ArrowUp") inputState.f = false;
+      if (k === "s" || e.key === "ArrowDown") inputState.b = false;
+      if (k === "a" || e.key === "ArrowLeft") inputState.l = false;
+      if (k === "d" || e.key === "ArrowRight") inputState.r = false;
+      if (k === "q") inputState.tl = false;
+      if (k === "e") inputState.tr = false;
+    });
+
+    let dragActive = false, dragPrevX = 0, dragDidMove = false;
+    canvas.addEventListener("pointerdown", (e) => { if (gamePhase !== "PLAYING") return; dragActive = true; dragPrevX = e.clientX; dragDidMove = false; });
+    window.addEventListener("pointermove", (e) => {
+      if (!dragActive || gamePhase !== "PLAYING") return;
+      const dx = e.clientX - dragPrevX;
+      if (Math.abs(dx) > 3) dragDidMove = true;
+      player.yaw += dx * 0.008; dragPrevX = e.clientX;
+    });
+    window.addEventListener("pointerup", () => { if (dragActive && !dragDidMove && gamePhase === "PLAYING") mineBlock(); dragActive = false; });
+
+    function bindHold(btnId, prop) {
+      const el = document.getElementById(btnId);
+      el.addEventListener("pointerdown", (e) => { e.preventDefault(); inputState[prop] = true; });
+      el.addEventListener("pointerup", () => { inputState[prop] = false; });
+      el.addEventListener("pointerleave", () => { inputState[prop] = false; });
+      el.addEventListener("pointercancel", () => { inputState[prop] = false; });
+    }
+    bindHold("padUp", "f"); bindHold("padDown", "b"); bindHold("padLeft", "l"); bindHold("padRight", "r");
+    bindHold("padTurnL", "tl"); bindHold("padTurnR", "tr");
+
+    document.getElementById("padJump").addEventListener("pointerdown", (e) => { e.preventDefault(); jumpPlayer(); });
+    document.getElementById("padMine").addEventListener("pointerdown", (e) => { e.preventDefault(); mineBlock(); });
+    document.getElementById("btnStart").addEventListener("click", startGame);
+    document.getElementById("btnRestart").addEventListener("click", startGame);
+    document.getElementById("btnSound").addEventListener("click", () => {
+      soundOn = !soundOn;
+      document.getElementById("btnSound").textContent = soundOn ? "🔊 소리 ON" : "🔇 소리 OFF";
+    });
+    document.getElementById("btnSaveRank").addEventListener("click", async () => {
+      const nick = validNickname(document.getElementById("nickInput").value);
+      if (!nick) { document.getElementById("rankMsg").textContent = "닉네임은 한글/영문/숫자 2~6글자!"; return; }
+      await saveTop3(nick, score);
+    });
+
+    createWorld(); updateHud(); renderTop3([]); drawScene();
+    requestAnimationFrame(tick);
+    fetchTop3().then((list) => { if (list.length) renderTop3(list); });
+  </script>
+</body>
+</html>

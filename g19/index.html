@@ -1,0 +1,1914 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>코우미의 브롤 아레나</title>
+  <style>
+    /* 기본 여백 및 모바일 터치/스크롤 방해 요소 정리 */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    :root {
+      --bg-dark: #101629;
+      --panel-bg: rgba(20, 29, 54, 0.94);
+      --accent-yellow: #ffd43b;
+      --accent-blue: #4dabf7;
+      --accent-red: #ff6b6b;
+      --accent-green: #51cf66;
+      --accent-purple: #cc5de8;
+      --text-main: #f8f9fa;
+      --text-sub: #adb5bd;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at top, #1d2b53 0%, var(--bg-dark) 70%);
+      color: var(--text-main);
+      font-family: "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      overflow: hidden;
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 상단 HUD */
+    #hud {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      padding: 10px 14px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 15;
+      pointer-events: none;
+      background: linear-gradient(to bottom, rgba(10, 14, 28, 0.78), rgba(10, 14, 28, 0));
+    }
+
+    #hud.active {
+      display: flex;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .hud-pill {
+      background: rgba(16, 22, 41, 0.85);
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: clamp(12px, 2.4vw, 15px);
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .hud-score { color: var(--accent-yellow); }
+    .hud-hp { color: var(--accent-red); }
+    .hud-time { color: var(--accent-blue); }
+
+    .hud-guide {
+      color: var(--text-sub);
+      font-size: clamp(11px, 2vw, 13px);
+      font-weight: 600;
+    }
+
+    /* 캔버스 래퍼 */
+    #canvas-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      display: block;
+      max-width: 100%;
+      max-height: 100%;
+      border-radius: 14px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+      background: #1b2845;
+    }
+
+    /* 모바일 터치 조작 UI */
+    #touch-controls {
+      position: fixed;
+      inset: 0;
+      z-index: 12;
+      pointer-events: none;
+      display: none;
+    }
+
+    #touch-controls.active {
+      display: block;
+    }
+
+    #joystick-zone {
+      position: absolute;
+      left: 20px;
+      bottom: 24px;
+      width: 132px;
+      height: 132px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #joystick-knob {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: rgba(77, 171, 247, 0.78);
+      border: 2px solid #ffffff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+      transform: translate(0px, 0px);
+    }
+
+    #action-buttons {
+      position: absolute;
+      right: 20px;
+      bottom: 26px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .touch-btn {
+      border: none;
+      border-radius: 50%;
+      font-weight: 800;
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .touch-btn:active {
+      transform: scale(0.93);
+    }
+
+    #btn-super {
+      width: 64px;
+      height: 64px;
+      font-size: 12px;
+      background: linear-gradient(135deg, #f59f00, #e67700);
+      border: 2px solid #ffe066;
+    }
+
+    #btn-super.ready {
+      animation: pulseGlow 1s infinite alternate;
+    }
+
+    #btn-fire {
+      width: 86px;
+      height: 86px;
+      font-size: 14px;
+      background: linear-gradient(135deg, #ff6b6b, #c92a2a);
+      border: 2px solid #ffc9c9;
+    }
+
+    @keyframes pulseGlow {
+      from { box-shadow: 0 0 8px rgba(255, 212, 59, 0.5); }
+      to { box-shadow: 0 0 22px rgba(255, 212, 59, 1); }
+    }
+
+    /* 시작 / 게임오버 오버레이 */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(8, 12, 24, 0.78);
+      backdrop-filter: blur(5px);
+      overflow-y: auto;
+    }
+
+    .overlay.active {
+      display: flex;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--panel-bg);
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      border-radius: 22px;
+      padding: 20px 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      text-align: center;
+      max-height: 93vh;
+      overflow-y: auto;
+    }
+
+    .badge {
+      display: inline-block;
+      background: rgba(77, 171, 247, 0.2);
+      color: #74c0fc;
+      border: 1px solid rgba(77, 171, 247, 0.45);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      font-size: clamp(23px, 4.8vw, 30px);
+      margin-bottom: 6px;
+      color: var(--accent-yellow);
+      text-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
+    }
+
+    .desc {
+      font-size: 13.5px;
+      color: var(--text-sub);
+      line-height: 1.45;
+      margin-bottom: 12px;
+    }
+
+    /* 캐릭터 선택 카드 */
+    .char-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .char-card {
+      background: rgba(10, 15, 30, 0.75);
+      border: 2px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 10px 8px;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .char-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(255, 255, 255, 0.35);
+    }
+
+    .char-card.selected {
+      background: rgba(77, 171, 247, 0.16);
+      border-color: var(--accent-yellow);
+      box-shadow: 0 0 14px rgba(255, 212, 59, 0.28);
+    }
+
+    .char-emoji { font-size: 24px; line-height: 1.1; }
+    .char-name { font-size: 13px; font-weight: 800; color: #fff; }
+    .char-role { font-size: 11px; font-weight: 700; color: var(--accent-yellow); }
+    .char-stat { font-size: 10.5px; color: var(--text-sub); line-height: 1.3; }
+
+    .info-box {
+      background: rgba(10, 15, 30, 0.7);
+      border-radius: 14px;
+      padding: 10px 13px;
+      text-align: left;
+      font-size: 12.5px;
+      line-height: 1.55;
+      margin-bottom: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .info-box strong { color: var(--accent-yellow); }
+
+    code {
+      background: rgba(255, 255, 255, 0.1);
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-size: 12px;
+      color: #ffe066;
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 13px 18px;
+      font-size: 17px;
+      font-weight: 800;
+      color: #101629;
+      background: linear-gradient(135deg, #ffd43b, #fab005);
+      border: none;
+      border-radius: 14px;
+      cursor: pointer;
+      box-shadow: 0 6px 0 #b07c00;
+      transition: transform 0.08s ease, opacity 0.2s ease;
+    }
+
+    .btn-primary:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: 0 3px 0 #b07c00;
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-secondary {
+      width: 100%;
+      margin-top: 10px;
+      padding: 12px 16px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    /* TOP 3 랭킹 박스 */
+    .ranking-box {
+      margin-top: 14px;
+      background: rgba(10, 15, 30, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 12px 14px;
+      text-align: left;
+    }
+
+    .ranking-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--accent-yellow);
+    }
+
+    .ranking-room-tag {
+      font-size: 11px;
+      color: var(--text-sub);
+      font-weight: 600;
+    }
+
+    .rank-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .rank-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 13.5px;
+    }
+
+    .rank-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .rank-medal { font-size: 17px; flex-shrink: 0; }
+
+    .rank-name {
+      font-weight: 700;
+      color: #fff;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .rank-score {
+      font-weight: 800;
+      color: var(--accent-green);
+      flex-shrink: 0;
+      margin-left: 8px;
+    }
+
+    .rank-status {
+      font-size: 12px;
+      color: var(--text-sub);
+      padding: 6px 0;
+    }
+
+    /* 닉네임 등록 영역 */
+    .score-summary {
+      font-size: 22px;
+      font-weight: 900;
+      color: var(--accent-yellow);
+      margin-bottom: 14px;
+    }
+
+    .submit-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    #nickname-input {
+      flex: 1;
+      min-width: 0;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      background: rgba(8, 12, 24, 0.85);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      outline: none;
+    }
+
+    #nickname-input:focus {
+      border-color: var(--accent-blue);
+    }
+
+    #btn-save-rank {
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: none;
+      background: linear-gradient(135deg, #51cf66, #2f9e44);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 4px 0 #1e6b2d;
+    }
+
+    #btn-save-rank:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #1e6b2d;
+    }
+
+    #btn-save-rank:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .feedback-msg {
+      min-height: 20px;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .feedback-msg.ok { color: var(--accent-green); }
+    .feedback-msg.err { color: var(--accent-red); }
+
+    @media (max-width: 420px) {
+      .char-grid { gap: 6px; }
+      .char-card { padding: 8px 5px; }
+    }
+
+    @media (max-height: 460px) and (orientation: landscape) {
+      #joystick-zone {
+        width: 104px;
+        height: 104px;
+        left: 16px;
+        bottom: 14px;
+      }
+      #joystick-knob {
+        width: 44px;
+        height: 44px;
+      }
+      #btn-fire {
+        width: 72px;
+        height: 72px;
+      }
+      #btn-super {
+        width: 54px;
+        height: 54px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <!-- 상단 게임 상태 HUD -->
+    <header id="hud">
+      <div class="hud-group">
+        <div class="hud-pill hud-score">점수: <span id="hud-score-val">0</span></div>
+        <div class="hud-pill hud-hp">목숨: <span id="hud-hp-val">❤️❤️❤️</span></div>
+        <div class="hud-pill hud-time">시간: <span id="hud-time-val">180</span>초</div>
+      </div>
+      <div class="hud-pill hud-guide" id="hud-guide-text">이동: WASD/방향키 · 공격: 클릭/스페이스 · 궁극기: F/E</div>
+    </header>
+
+    <!-- 메인 게임 캔버스 -->
+    <div id="canvas-wrap">
+      <canvas id="game-canvas" width="900" height="600"></canvas>
+    </div>
+
+    <!-- 모바일 가상 컨트롤 -->
+    <div id="touch-controls">
+      <div id="joystick-zone" aria-label="이동 조이스틱">
+        <div id="joystick-knob"></div>
+      </div>
+      <div id="action-buttons">
+        <button id="btn-super" class="touch-btn" type="button">궁극기<br /><span id="super-pct">0%</span></button>
+        <button id="btn-fire" class="touch-btn" type="button">발사</button>
+      </div>
+    </div>
+
+    <!-- 시작 화면 -->
+    <section id="start-screen" class="overlay active">
+      <div class="card">
+        <div class="badge">코우미의 미니 아레나 슈터</div>
+        <h1>⚡ 브롤 아레나</h1>
+        <p class="desc">
+          3분(180초) 동안 적을 물리치고 젬을 모아 봐! 25~30초마다 <strong>❤️생명</strong> 또는 <strong>⚡궁극기 충전</strong> 아이템이 1개씩 등장해.
+        </p>
+
+        <!-- 캐릭터 3종 선택 -->
+        <div class="char-grid" id="char-select-grid">
+          <div class="char-card selected" data-char="volt" role="button" tabindex="0">
+            <div class="char-emoji">⚡</div>
+            <div class="char-name">블루볼트</div>
+            <div class="char-role">밸런스형</div>
+            <div class="char-stat">목숨 3 · 5발 부채꼴</div>
+          </div>
+          <div class="char-card" data-char="blaze" role="button" tabindex="0">
+            <div class="char-emoji">🔥</div>
+            <div class="char-name">블레이즈</div>
+            <div class="char-role">불꽃 슬로우</div>
+            <div class="char-stat">1초 불붙어 감속 · 7발</div>
+          </div>
+          <div class="char-card" data-char="iron" role="button" tabindex="0">
+            <div class="char-emoji">🛡️</div>
+            <div class="char-name">아이언가드</div>
+            <div class="char-role">단단 탱커</div>
+            <div class="char-stat">목숨 4 · 8방향 폭발</div>
+          </div>
+        </div>
+
+        <div class="info-box">
+          <div>• <strong>이동:</strong> PC는 <code>WASD</code> 또는 <code>방향키</code>, 모바일은 왼쪽 조이스틱</div>
+          <div>• <strong>공격:</strong> PC는 <code>마우스 클릭/이동</code> 또는 <code>스페이스바</code>, 모바일은 발사 버튼</div>
+          <div>• <strong>궁극기(100%):</strong> PC는 <code>F</code> (또는 <code>E</code> / <code>Shift</code>), 모바일은 궁극기 버튼</div>
+        </div>
+
+        <button id="btn-start" class="btn-primary" type="button">게임 시작하기</button>
+
+        <div class="ranking-box">
+          <div class="ranking-header">
+            <span>🏆 실시간 TOP 3 랭킹</span>
+            <span class="ranking-room-tag" id="start-room-label"></span>
+          </div>
+          <ul id="start-ranking-list" class="rank-list">
+            <li class="rank-status">랭킹 불러오는 중...</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 게임 오버 화면 -->
+    <section id="gameover-screen" class="overlay">
+      <div class="card">
+        <div class="badge" id="gameover-reason">게임 종료!</div>
+        <h1>🏁 결과 발표</h1>
+        <div class="score-summary">최종 점수: <span id="final-score-val">0</span>점</div>
+
+        <div class="submit-row">
+          <input
+            id="nickname-input"
+            type="text"
+            maxlength="6"
+            placeholder="닉네임 (2~6자, 한/영/숫자)"
+            autocomplete="off"
+          />
+          <button id="btn-save-rank" type="button">기록 등록하기</button>
+        </div>
+        <div id="save-feedback" class="feedback-msg"></div>
+
+        <div class="ranking-box">
+          <div class="ranking-header">
+            <span>🏆 실시간 TOP 3 랭킹</span>
+            <span class="ranking-room-tag" id="over-room-label"></span>
+          </div>
+          <ul id="over-ranking-list" class="rank-list">
+            <li class="rank-status">랭킹 불러오는 중...</li>
+          </ul>
+        </div>
+
+        <button id="btn-restart" class="btn-primary" type="button" style="margin-top: 14px;">다시 플레이하기</button>
+        <button id="btn-home" class="btn-secondary" type="button">캐릭터 변경 / 시작 화면</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. Firebase Realtime Database TOP 3 랭킹 설정
+       - 방 ID를 고정 문자열로 두어 다른 기기에서도 같은 방 TOP 3를 함께 쓴다.
+       ========================================================================= */
+    const FIREBASE_DB_URL = "https://top3-278a0-default-rtdb.firebaseio.com";
+    const GAME_ROOM_ID = "brawl_arena_k9m4x2";
+    const RANKING_ENDPOINT = `${FIREBASE_DB_URL}/${GAME_ROOM_ID}/top3.json`;
+
+    const NICKNAME_REGEX = /^[가-힣a-zA-Z0-9]{2,6}$/;
+    const MEDALS = ["🥇", "🥈", "🥉"];
+
+    let isSavingRank = false;
+
+    async function fetchTop3() {
+      const response = await fetch(RANKING_ENDPOINT, { method: "GET" });
+      if (!response.ok) {
+        throw new Error(`랭킹 조회 실패 (HTTP ${response.status})`);
+      }
+      const data = await response.json();
+      if (!Array.isArray(data)) return [];
+
+      return data
+        .filter((item) => item && typeof item.name === "string" && typeof item.score === "number")
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3);
+    }
+
+    async function saveRanking(nickname, score) {
+      const currentTop3 = await fetchTop3();
+      const merged = [
+        ...currentTop3,
+        {
+          name: nickname,
+          score: Math.max(0, Math.floor(score))
+        }
+      ]
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3);
+
+      const putResponse = await fetch(RANKING_ENDPOINT, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(merged)
+      });
+
+      if (!putResponse.ok) {
+        throw new Error(`랭킹 저장 실패 (HTTP ${putResponse.status})`);
+      }
+
+      return merged;
+    }
+
+    function renderRankingList(listEl, listData, emptyText = "아직 등록된 기록이 없어. 첫 1등에 도전해 봐!") {
+      listEl.innerHTML = "";
+
+      if (!listData || listData.length === 0) {
+        const li = document.createElement("li");
+        li.className = "rank-status";
+        li.textContent = emptyText;
+        listEl.appendChild(li);
+        return;
+      }
+
+      listData.slice(0, 3).forEach((entry, idx) => {
+        const li = document.createElement("li");
+        li.className = "rank-item";
+
+        const left = document.createElement("div");
+        left.className = "rank-left";
+
+        const medal = document.createElement("span");
+        medal.className = "rank-medal";
+        medal.textContent = MEDALS[idx] || `${idx + 1}위`;
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "rank-name";
+        nameSpan.textContent = entry.name;
+
+        const scoreSpan = document.createElement("span");
+        scoreSpan.className = "rank-score";
+        scoreSpan.textContent = `${entry.score.toLocaleString()}점`;
+
+        left.appendChild(medal);
+        left.appendChild(nameSpan);
+        li.appendChild(left);
+        li.appendChild(scoreSpan);
+        listEl.appendChild(li);
+      });
+    }
+
+    async function refreshAllRankings() {
+      const startList = document.getElementById("start-ranking-list");
+      const overList = document.getElementById("over-ranking-list");
+
+      try {
+        const top3 = await fetchTop3();
+        renderRankingList(startList, top3);
+        renderRankingList(overList, top3);
+      } catch (err) {
+        console.error(err);
+        renderRankingList(startList, [], "랭킹을 불러오지 못했어. 잠시 후 다시 시도해 줘!");
+        renderRankingList(overList, [], "랭킹을 불러오지 못했어. 잠시 후 다시 시도해 줘!");
+      }
+    }
+
+    /* =========================================================================
+       2. 캐릭터(브롤러) 3종 데이터
+       ========================================================================= */
+    const CHARACTERS = {
+      volt: {
+        id: "volt",
+        name: "블루볼트",
+        emoji: "⚡",
+        maxHp: 3,
+        speed: 255,
+        radius: 20,
+        fireInterval: 0.22,
+        bulletSpeed: 540,
+        bulletDamage: 1,
+        burnDuration: 0,
+        bodyColor: "#3bc9db",
+        bulletColor: "#ffd43b",
+        superType: "fan5"
+      },
+      blaze: {
+        id: "blaze",
+        name: "블레이즈",
+        emoji: "🔥",
+        maxHp: 3,
+        speed: 295,
+        radius: 19,
+        fireInterval: 0.19,
+        bulletSpeed: 600,
+        bulletDamage: 1,
+        burnDuration: 1.0,
+        bodyColor: "#ff6b6b",
+        bulletColor: "#ff922b",
+        superType: "rapid7"
+      },
+      iron: {
+        id: "iron",
+        name: "아이언가드",
+        emoji: "🛡️",
+        maxHp: 4,
+        speed: 225,
+        radius: 22,
+        fireInterval: 0.26,
+        bulletSpeed: 500,
+        bulletDamage: 2,
+        burnDuration: 0,
+        bodyColor: "#51cf66",
+        bulletColor: "#8ce99a",
+        superType: "nova8"
+      }
+    };
+
+    let selectedCharKey = "volt";
+
+    function getCurrentCharSpec() {
+      return CHARACTERS[selectedCharKey] || CHARACTERS.volt;
+    }
+
+    /* =========================================================================
+       3. 게임 상태 및 월드 상수
+       ========================================================================= */
+    const canvas = document.getElementById("game-canvas");
+    const ctx = canvas.getContext("2d");
+
+    const hudEl = document.getElementById("hud");
+    const hudScoreVal = document.getElementById("hud-score-val");
+    const hudHpVal = document.getElementById("hud-hp-val");
+    const hudTimeVal = document.getElementById("hud-time-val");
+    const startScreen = document.getElementById("start-screen");
+    const gameoverScreen = document.getElementById("gameover-screen");
+    const touchControls = document.getElementById("touch-controls");
+
+    const WORLD_W = 900;
+    const WORLD_H = 600;
+    const GAME_DURATION = 180; // 3분(180초)
+
+    const OBSTACLES = [
+      { x: 210, y: 150, w: 90, h: 90 },
+      { x: 600, y: 150, w: 90, h: 90 },
+      { x: 210, y: 360, w: 90, h: 90 },
+      { x: 600, y: 360, w: 90, h: 90 },
+      { x: 410, y: 265, w: 80, h: 70 }
+    ];
+
+    let gameState = "START";
+    let lastTimestamp = 0;
+
+    let score = 0;
+    let hp = 3;
+    let maxHp = 3;
+    let timeLeft = GAME_DURATION;
+    let superCharge = 0;
+    let shakeTimer = 0;
+    let shakeIntensity = 0;
+
+    let player = null;
+    let bullets = [];
+    let enemies = [];
+    let gems = [];
+    let activePowerup = null;
+    let particles = [];
+    let popups = [];
+
+    let enemySpawnTimer = 0;
+    let gemSpawnTimer = 0;
+    let powerupSpawnTimer = 0;
+    let fireCooldown = 0;
+
+    const keys = {};
+    let mousePos = { x: WORLD_W / 2 + 100, y: WORLD_H / 2, active: false };
+    let isMouseDown = false;
+
+    let joyVector = { x: 0, y: 0 };
+    let joyTouchId = null;
+    let isTouchFiring = false;
+
+    function getNextPowerupInterval() {
+      return 25 + Math.random() * 5;
+    }
+
+    function resetGameData() {
+      const spec = getCurrentCharSpec();
+      score = 0;
+      maxHp = spec.maxHp;
+      hp = maxHp;
+      timeLeft = GAME_DURATION;
+      superCharge = 0;
+      shakeTimer = 0;
+      shakeIntensity = 0;
+
+      player = {
+        x: WORLD_W / 2,
+        y: WORLD_H / 2 + 110,
+        r: spec.radius,
+        speed: spec.speed,
+        bodyColor: spec.bodyColor,
+        bulletColor: spec.bulletColor,
+        bulletSpeed: spec.bulletSpeed,
+        bulletDamage: spec.bulletDamage,
+        burnDuration: spec.burnDuration,
+        fireInterval: spec.fireInterval,
+        superType: spec.superType,
+        angle: -Math.PI / 2,
+        invulnTimer: 0,
+        flashTimer: 0
+      };
+
+      bullets = [];
+      enemies = [];
+      gems = [];
+      activePowerup = null;
+      particles = [];
+      popups = [];
+
+      enemySpawnTimer = 0.8;
+      gemSpawnTimer = 3.0;
+      powerupSpawnTimer = getNextPowerupInterval();
+      fireCooldown = 0;
+
+      spawnGem("blue");
+      spawnGem("blue");
+      spawnGem("purple");
+
+      updateHud();
+    }
+
+    function setScreen(mode) {
+      gameState = mode;
+      startScreen.classList.toggle("active", mode === "START");
+      gameoverScreen.classList.toggle("active", mode === "GAMEOVER");
+      hudEl.classList.toggle("active", mode === "PLAYING");
+      touchControls.classList.toggle("active", mode === "PLAYING");
+    }
+
+    function startGame() {
+      resetGameData();
+      setScreen("PLAYING");
+      lastTimestamp = performance.now();
+    }
+
+    function endGame(reasonText = "시간 종료!") {
+      setScreen("GAMEOVER");
+      document.getElementById("gameover-reason").textContent = reasonText;
+      document.getElementById("final-score-val").textContent = score.toLocaleString();
+
+      isSavingRank = false;
+      const saveBtn = document.getElementById("btn-save-rank");
+      const nickInput = document.getElementById("nickname-input");
+      const feedbackEl = document.getElementById("save-feedback");
+      saveBtn.disabled = false;
+      nickInput.disabled = false;
+      feedbackEl.textContent = "";
+      feedbackEl.className = "feedback-msg";
+
+      refreshAllRankings();
+    }
+
+    /* =========================================================================
+       4. 시각 효과 헬퍼
+       ========================================================================= */
+    function triggerShake(duration = 0.22, intensity = 7) {
+      shakeTimer = Math.max(shakeTimer, duration);
+      shakeIntensity = Math.max(shakeIntensity, intensity);
+    }
+
+    function spawnParticles(x, y, color, count = 10, speed = 150) {
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+        const spd = speed * (0.4 + Math.random() * 0.8);
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          r: 3 + Math.random() * 4,
+          color,
+          life: 0.35 + Math.random() * 0.25,
+          maxLife: 0.6
+        });
+      }
+    }
+
+    function addScorePopup(x, y, text, color = "#ffd43b") {
+      popups.push({
+        x,
+        y,
+        text,
+        color,
+        vy: -55,
+        life: 0.85,
+        maxLife: 0.85
+      });
+    }
+
+    function addScore(points, x, y, labelPrefix = "+") {
+      score += points;
+      superCharge = Math.min(100, superCharge + Math.max(7, Math.floor(points / 15)));
+      if (x !== undefined && y !== undefined) {
+        addScorePopup(x, y, `${labelPrefix}${points}`, "#ffd43b");
+      }
+      updateHud();
+    }
+
+    function updateHud() {
+      hudScoreVal.textContent = score.toLocaleString();
+      hudHpVal.textContent = hp > 0 ? "❤️".repeat(hp) : "💔";
+      hudTimeVal.textContent = Math.max(0, Math.ceil(timeLeft));
+
+      const superPct = document.getElementById("super-pct");
+      const btnSuper = document.getElementById("btn-super");
+      if (superPct) superPct.textContent = `${Math.floor(superCharge)}%`;
+      if (btnSuper) btnSuper.classList.toggle("ready", superCharge >= 100);
+    }
+
+    /* =========================================================================
+       5. 충돌 판정 및 스폰 / 공격
+       ========================================================================= */
+    function circleRectCollide(cx, cy, cr, rect) {
+      const closestX = Math.max(rect.x, Math.min(cx, rect.x + rect.w));
+      const closestY = Math.max(rect.y, Math.min(cy, rect.y + rect.h));
+      const dx = cx - closestX;
+      const dy = cy - closestY;
+      return dx * dx + dy * dy < cr * cr;
+    }
+
+    function pushCircleOutOfObstacles(entity) {
+      for (const obs of OBSTACLES) {
+        if (!circleRectCollide(entity.x, entity.y, entity.r, obs)) continue;
+        const closestX = Math.max(obs.x, Math.min(entity.x, obs.x + obs.w));
+        const closestY = Math.max(obs.y, Math.min(entity.y, obs.y + obs.h));
+        let dx = entity.x - closestX;
+        let dy = entity.y - closestY;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist > 0.0001) {
+          const overlap = entity.r - dist;
+          entity.x += (dx / dist) * overlap;
+          entity.y += (dy / dist) * overlap;
+        } else {
+          const leftPen = Math.abs(entity.x - obs.x);
+          const rightPen = Math.abs(obs.x + obs.w - entity.x);
+          const topPen = Math.abs(entity.y - obs.y);
+          const botPen = Math.abs(obs.y + obs.h - entity.y);
+          const minPen = Math.min(leftPen, rightPen, topPen, botPen);
+          if (minPen === leftPen) entity.x = obs.x - entity.r;
+          else if (minPen === rightPen) entity.x = obs.x + obs.w + entity.r;
+          else if (minPen === topPen) entity.y = obs.y - entity.r;
+          else entity.y = obs.y + obs.h + entity.r;
+        }
+      }
+      entity.x = Math.max(entity.r + 12, Math.min(WORLD_W - entity.r - 12, entity.x));
+      entity.y = Math.max(entity.r + 12, Math.min(WORLD_H - entity.r - 12, entity.y));
+    }
+
+    function isPositionClear(x, y, r) {
+      if (x < r + 20 || x > WORLD_W - r - 20 || y < r + 20 || y > WORLD_H - r - 20) return false;
+      for (const obs of OBSTACLES) {
+        if (circleRectCollide(x, y, r + 10, obs)) return false;
+      }
+      return true;
+    }
+
+    function spawnEnemy() {
+      let x = 0;
+      let y = 0;
+      for (let attempt = 0; attempt < 15; attempt++) {
+        const edge = Math.floor(Math.random() * 4);
+        if (edge === 0) { x = 30 + Math.random() * (WORLD_W - 60); y = 26; }
+        else if (edge === 1) { x = 30 + Math.random() * (WORLD_W - 60); y = WORLD_H - 26; }
+        else if (edge === 2) { x = 26; y = 30 + Math.random() * (WORLD_H - 60); }
+        else { x = WORLD_W - 26; y = 30 + Math.random() * (WORLD_H - 60); }
+
+        const distToPlayer = Math.hypot(x - player.x, y - player.y);
+        if (distToPlayer > 180 && isPositionClear(x, y, 22)) break;
+      }
+
+      const isTank = Math.random() < 0.28;
+      enemies.push({
+        x,
+        y,
+        r: isTank ? 24 : 18,
+        speed: isTank ? 95 : 145,
+        hp: isTank ? 3 : 1,
+        maxHp: isTank ? 3 : 1,
+        isTank,
+        shootTimer: 1.6 + Math.random() * 1.6,
+        flashTimer: 0,
+        burnTimer: 0,
+        burnTickTimer: 0
+      });
+    }
+
+    function spawnGem(forcedType = null) {
+      const gemType = forcedType || (Math.random() < 0.42 ? "purple" : "blue");
+      const isPurple = gemType === "purple";
+
+      for (let attempt = 0; attempt < 15; attempt++) {
+        const x = 50 + Math.random() * (WORLD_W - 100);
+        const y = 50 + Math.random() * (WORLD_H - 100);
+        if (isPositionClear(x, y, 14)) {
+          gems.push({
+            x,
+            y,
+            r: isPurple ? 12 : 11,
+            type: isPurple ? "purple" : "blue",
+            value: isPurple ? 200 : 150,
+            bobPhase: Math.random() * Math.PI * 2
+          });
+          return;
+        }
+      }
+    }
+
+    function spawnSinglePowerup() {
+      if (activePowerup) return;
+
+      const type = Math.random() < 0.5 ? "heal" : "super";
+      for (let attempt = 0; attempt < 20; attempt++) {
+        const x = 70 + Math.random() * (WORLD_W - 140);
+        const y = 70 + Math.random() * (WORLD_H - 140);
+        if (isPositionClear(x, y, 18)) {
+          activePowerup = {
+            x,
+            y,
+            r: 15,
+            type,
+            bobPhase: 0
+          };
+          return;
+        }
+      }
+    }
+
+    function fireNormalShot() {
+      if (!player || fireCooldown > 0) return;
+      fireCooldown = player.fireInterval;
+      const startX = player.x + Math.cos(player.angle) * (player.r + 6);
+      const startY = player.y + Math.sin(player.angle) * (player.r + 6);
+
+      bullets.push({
+        x: startX,
+        y: startY,
+        vx: Math.cos(player.angle) * player.bulletSpeed,
+        vy: Math.sin(player.angle) * player.bulletSpeed,
+        r: 6,
+        damage: player.bulletDamage,
+        burnDuration: player.burnDuration,
+        fromPlayer: true,
+        color: player.bulletColor,
+        life: 1.1
+      });
+    }
+
+    function fireSuperShot() {
+      if (!player || superCharge < 100) return;
+      superCharge = 0;
+      triggerShake(0.26, 9);
+      spawnParticles(player.x, player.y, player.bodyColor, 18, 200);
+      addScorePopup(player.x, player.y - 28, "궁극기 발사!", "#74c0fc");
+
+      if (player.superType === "rapid7") {
+        const angles = [-0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3];
+        for (const offset of angles) {
+          const ang = player.angle + offset;
+          const spd = 720;
+          bullets.push({
+            x: player.x + Math.cos(ang) * (player.r + 8),
+            y: player.y + Math.sin(ang) * (player.r + 8),
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            r: 7,
+            damage: 2,
+            burnDuration: 1.0,
+            fromPlayer: true,
+            color: "#ff922b",
+            life: 1.15
+          });
+        }
+      } else if (player.superType === "nova8") {
+        player.invulnTimer = Math.max(player.invulnTimer, 0.8);
+        for (let i = 0; i < 8; i++) {
+          const ang = (Math.PI * 2 * i) / 8;
+          const spd = 560;
+          bullets.push({
+            x: player.x + Math.cos(ang) * (player.r + 8),
+            y: player.y + Math.sin(ang) * (player.r + 8),
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            r: 9,
+            damage: 3,
+            burnDuration: 0,
+            fromPlayer: true,
+            color: "#69db7c",
+            life: 1.25
+          });
+        }
+      } else {
+        const spreadAngles = [-0.36, -0.18, 0, 0.18, 0.36];
+        const spd = 640;
+        for (const offset of spreadAngles) {
+          const ang = player.angle + offset;
+          bullets.push({
+            x: player.x + Math.cos(ang) * (player.r + 8),
+            y: player.y + Math.sin(ang) * (player.r + 8),
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            r: 8,
+            damage: 2,
+            burnDuration: 0,
+            fromPlayer: true,
+            color: "#38d9a9",
+            life: 1.25
+          });
+        }
+      }
+
+      updateHud();
+    }
+
+    function damagePlayer() {
+      if (!player || player.invulnTimer > 0) return;
+      hp -= 1;
+      player.invulnTimer = 1.25;
+      player.flashTimer = 0.25;
+      triggerShake(0.28, 10);
+      spawnParticles(player.x, player.y, "#ff6b6b", 14, 170);
+      addScorePopup(player.x, player.y - 24, "아야! -1", "#ff6b6b");
+      updateHud();
+
+      if (hp <= 0) {
+        endGame("목숨을 모두 잃었어!");
+      }
+    }
+
+    /* =========================================================================
+       6. 게임 루프 업데이트
+       ========================================================================= */
+    function updateGame(dt) {
+      timeLeft -= dt;
+      if (timeLeft <= 0) {
+        timeLeft = 0;
+        updateHud();
+        endGame("3분(180초) 제한 시간 종료!");
+        return;
+      }
+
+      if (fireCooldown > 0) fireCooldown -= dt;
+      if (player.invulnTimer > 0) player.invulnTimer -= dt;
+      if (player.flashTimer > 0) player.flashTimer -= dt;
+      if (shakeTimer > 0) shakeTimer -= dt;
+
+      let moveX = joyVector.x;
+      let moveY = joyVector.y;
+
+      if (keys["ArrowLeft"] || keys["KeyA"]) moveX -= 1;
+      if (keys["ArrowRight"] || keys["KeyD"]) moveX += 1;
+      if (keys["ArrowUp"] || keys["KeyW"]) moveY -= 1;
+      if (keys["ArrowDown"] || keys["KeyS"]) moveY += 1;
+
+      const moveLen = Math.hypot(moveX, moveY);
+      if (moveLen > 1) {
+        moveX /= moveLen;
+        moveY /= moveLen;
+      }
+
+      player.x += moveX * player.speed * dt;
+      player.y += moveY * player.speed * dt;
+      pushCircleOutOfObstacles(player);
+
+      if (mousePos.active) {
+        player.angle = Math.atan2(mousePos.y - player.y, mousePos.x - player.x);
+      } else if (moveLen > 0.1) {
+        player.angle = Math.atan2(moveY, moveX);
+      }
+
+      if (isMouseDown || isTouchFiring || keys["Space"]) {
+        fireNormalShot();
+      }
+      if (keys["KeyF"] || keys["KeyE"] || keys["ShiftLeft"] || keys["ShiftRight"]) {
+        keys["KeyF"] = false;
+        keys["KeyE"] = false;
+        keys["ShiftLeft"] = false;
+        keys["ShiftRight"] = false;
+        fireSuperShot();
+      }
+
+      enemySpawnTimer -= dt;
+      if (enemySpawnTimer <= 0) {
+        spawnEnemy();
+        const elapsedRatio = 1 - timeLeft / GAME_DURATION;
+        enemySpawnTimer = Math.max(0.65, 1.85 - elapsedRatio * 1.0);
+      }
+
+      gemSpawnTimer -= dt;
+      if (gemSpawnTimer <= 0) {
+        if (gems.length < 6) spawnGem();
+        gemSpawnTimer = 3.8;
+      }
+
+      if (!activePowerup) {
+        powerupSpawnTimer -= dt;
+        if (powerupSpawnTimer <= 0) {
+          spawnSinglePowerup();
+          powerupSpawnTimer = getNextPowerupInterval();
+        }
+      }
+
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.life -= dt;
+
+        let removeBullet = b.life <= 0 || b.x < 0 || b.x > WORLD_W || b.y < 0 || b.y > WORLD_H;
+
+        if (!removeBullet) {
+          for (const obs of OBSTACLES) {
+            if (circleRectCollide(b.x, b.y, b.r, obs)) {
+              spawnParticles(b.x, b.y, b.color, 5, 90);
+              removeBullet = true;
+              break;
+            }
+          }
+        }
+
+        if (!removeBullet && b.fromPlayer) {
+          for (let j = enemies.length - 1; j >= 0; j--) {
+            const e = enemies[j];
+            const dist = Math.hypot(b.x - e.x, b.y - e.y);
+            if (dist < b.r + e.r) {
+              e.hp -= b.damage;
+              e.flashTimer = 0.12;
+              if (b.burnDuration > 0) {
+                e.burnTimer = b.burnDuration;
+              }
+              removeBullet = true;
+              spawnParticles(b.x, b.y, b.color, 6, 120);
+
+              if (e.hp <= 0) {
+                const pts = e.isTank ? 250 : 100;
+                spawnParticles(e.x, e.y, e.isTank ? "#cc5de8" : "#ff6b6b", 14, 175);
+                triggerShake(0.14, 5);
+                addScore(pts, e.x, e.y);
+                if (Math.random() < 0.38 && gems.length < 7) {
+                  const dropPurple = Math.random() < 0.45;
+                  gems.push({
+                    x: e.x,
+                    y: e.y,
+                    r: dropPurple ? 12 : 11,
+                    type: dropPurple ? "purple" : "blue",
+                    value: dropPurple ? 200 : 150,
+                    bobPhase: 0
+                  });
+                }
+                enemies.splice(j, 1);
+              }
+              break;
+            }
+          }
+        } else if (!removeBullet && !b.fromPlayer) {
+          const dist = Math.hypot(b.x - player.x, b.y - player.y);
+          if (dist < b.r + player.r) {
+            removeBullet = true;
+            damagePlayer();
+          }
+        }
+
+        if (removeBullet) {
+          bullets.splice(i, 1);
+        }
+      }
+
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        if (e.flashTimer > 0) e.flashTimer -= dt;
+
+        let slowMultiplier = 1;
+        if (e.burnTimer > 0) {
+          e.burnTimer = Math.max(0, e.burnTimer - dt);
+          slowMultiplier = 0.55;
+          e.burnTickTimer -= dt;
+          if (e.burnTickTimer <= 0) {
+            e.burnTickTimer = 0.14;
+            particles.push({
+              x: e.x + (Math.random() - 0.5) * e.r,
+              y: e.y - e.r * 0.4,
+              vx: (Math.random() - 0.5) * 35,
+              vy: -50 - Math.random() * 40,
+              r: 3 + Math.random() * 2.5,
+              color: Math.random() < 0.5 ? "#ff922b" : "#ff6b6b",
+              life: 0.25,
+              maxLife: 0.25
+            });
+          }
+        }
+
+        const ang = Math.atan2(player.y - e.y, player.x - e.x);
+        e.x += Math.cos(ang) * e.speed * slowMultiplier * dt;
+        e.y += Math.sin(ang) * e.speed * slowMultiplier * dt;
+        pushCircleOutOfObstacles(e);
+
+        for (let k = i - 1; k >= 0; k--) {
+          const other = enemies[k];
+          const dx = e.x - other.x;
+          const dy = e.y - other.y;
+          const d = Math.hypot(dx, dy);
+          const minDist = e.r + other.r;
+          if (d > 0 && d < minDist) {
+            const push = (minDist - d) * 0.5;
+            e.x += (dx / d) * push;
+            e.y += (dy / d) * push;
+            other.x -= (dx / d) * push;
+            other.y -= (dy / d) * push;
+          }
+        }
+
+        e.shootTimer -= dt;
+        if (e.shootTimer <= 0) {
+          e.shootTimer = e.isTank ? 2.4 : 2.9;
+          const shotSpd = 250;
+          bullets.push({
+            x: e.x + Math.cos(ang) * (e.r + 4),
+            y: e.y + Math.sin(ang) * (e.r + 4),
+            vx: Math.cos(ang) * shotSpd,
+            vy: Math.sin(ang) * shotSpd,
+            r: 6,
+            damage: 1,
+            burnDuration: 0,
+            fromPlayer: false,
+            color: "#ff6b6b",
+            life: 2.2
+          });
+        }
+
+        if (Math.hypot(e.x - player.x, e.y - player.y) < e.r + player.r) {
+          damagePlayer();
+        }
+      }
+
+      for (let i = gems.length - 1; i >= 0; i--) {
+        const g = gems[i];
+        g.bobPhase += dt * 5;
+        if (Math.hypot(g.x - player.x, g.y - player.y) < g.r + player.r + 8) {
+          const pColor = g.type === "purple" ? "#cc5de8" : "#4dabf7";
+          spawnParticles(g.x, g.y, pColor, 11, 135);
+          addScore(g.value, g.x, g.y);
+          gems.splice(i, 1);
+        }
+      }
+
+      if (activePowerup) {
+        activePowerup.bobPhase += dt * 5;
+        if (Math.hypot(activePowerup.x - player.x, activePowerup.y - player.y) < activePowerup.r + player.r + 8) {
+          if (activePowerup.type === "heal") {
+            spawnParticles(activePowerup.x, activePowerup.y, "#ff6b6b", 15, 150);
+            if (hp < maxHp) {
+              hp += 1;
+              addScorePopup(activePowerup.x, activePowerup.y - 18, "생명 +1 ❤️", "#ff8787");
+            } else {
+              score += 150;
+              addScorePopup(activePowerup.x, activePowerup.y - 18, "풀체력 +150!", "#ffd43b");
+            }
+          } else {
+            superCharge = 100;
+            spawnParticles(activePowerup.x, activePowerup.y, "#ffd43b", 15, 150);
+            addScorePopup(activePowerup.x, activePowerup.y - 18, "궁극기 100% ⚡", "#ffe066");
+          }
+          activePowerup = null;
+          powerupSpawnTimer = getNextPowerupInterval();
+          updateHud();
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.92;
+        p.vy *= 0.92;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(i, 1);
+      }
+
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const pop = popups[i];
+        pop.y += pop.vy * dt;
+        pop.life -= dt;
+        if (pop.life <= 0) popups.splice(i, 1);
+      }
+
+      updateHud();
+    }
+
+    /* =========================================================================
+       7. 캔버스 렌더링
+       ========================================================================= */
+    function drawGame() {
+      ctx.save();
+
+      ctx.fillStyle = "#1b2845";
+      ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+
+      if (shakeTimer > 0) {
+        const sx = (Math.random() - 0.5) * shakeIntensity * 2;
+        const sy = (Math.random() - 0.5) * shakeIntensity * 2;
+        ctx.translate(sx, sy);
+      }
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
+      ctx.lineWidth = 1;
+      const tileSize = 50;
+      for (let x = 0; x <= WORLD_W; x += tileSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, WORLD_H);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= WORLD_H; y += tileSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(WORLD_W, y);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = "#4dabf7";
+      ctx.lineWidth = 5;
+      ctx.strokeRect(4, 4, WORLD_W - 8, WORLD_H - 8);
+
+      for (const obs of OBSTACLES) {
+        ctx.fillStyle = "#2b3d66";
+        ctx.fillRect(obs.x, obs.y + 6, obs.w, obs.h);
+        ctx.fillStyle = "#3b5284";
+        ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+        ctx.strokeStyle = "#6c8ebf";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(obs.x, obs.y, obs.w, obs.h);
+      }
+
+      for (const g of gems) {
+        const bobY = g.y + Math.sin(g.bobPhase) * 4;
+        const isPurple = g.type === "purple";
+        ctx.save();
+        ctx.translate(g.x, bobY);
+
+        ctx.fillStyle = isPurple ? "rgba(204, 93, 232, 0.30)" : "rgba(77, 171, 247, 0.28)";
+        ctx.beginPath();
+        ctx.arc(0, 0, g.r + 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = isPurple ? "#be4bdb" : "#339af0";
+        ctx.strokeStyle = isPurple ? "#f3d9fa" : "#d0ebff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -g.r);
+        ctx.lineTo(g.r * 0.85, 0);
+        ctx.lineTo(0, g.r);
+        ctx.lineTo(-g.r * 0.85, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (activePowerup) {
+        const bobY = activePowerup.y + Math.sin(activePowerup.bobPhase) * 5;
+        const isHeal = activePowerup.type === "heal";
+        ctx.save();
+        ctx.translate(activePowerup.x, bobY);
+
+        ctx.fillStyle = isHeal ? "rgba(255, 107, 107, 0.25)" : "rgba(255, 212, 59, 0.28)";
+        ctx.beginPath();
+        ctx.arc(0, 0, activePowerup.r + 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = isHeal ? "#e03131" : "#f59f00";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, activePowerup.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = "16px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(isHeal ? "❤️" : "⚡", 0, 1);
+        ctx.restore();
+      }
+
+      for (const e of enemies) {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+
+        ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+        ctx.beginPath();
+        ctx.arc(0, 6, e.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (e.burnTimer > 0) {
+          ctx.strokeStyle = "#ff922b";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, e.r + 4, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = e.flashTimer > 0 ? "#ffffff" : (e.isTank ? "#9c36b5" : "#e03131");
+        ctx.strokeStyle = "#ffe3e3";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.arc(-e.r * 0.3, -2, 3.5, 0, Math.PI * 2);
+        ctx.arc(e.r * 0.3, -2, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (e.isTank && e.maxHp > 1) {
+          const bw = 36;
+          const bh = 6;
+          ctx.fillStyle = "rgba(0,0,0,0.6)";
+          ctx.fillRect(-bw / 2, -e.r - 14, bw, bh);
+          ctx.fillStyle = "#ff6b6b";
+          ctx.fillRect(-bw / 2, -e.r - 14, bw * Math.max(0, e.hp / e.maxHp), bh);
+        }
+
+        ctx.restore();
+      }
+
+      if (player) {
+        const blinkSkip = player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0;
+        if (!blinkSkip) {
+          ctx.save();
+          ctx.translate(player.x, player.y);
+
+          ctx.save();
+          ctx.rotate(player.angle);
+          ctx.fillStyle = "#ffd43b";
+          ctx.fillRect(player.r - 4, -5, 16, 10);
+          ctx.restore();
+
+          ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+          ctx.beginPath();
+          ctx.arc(0, 6, player.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = player.flashTimer > 0 ? "#ffffff" : player.bodyColor;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, player.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#101629";
+          ctx.beginPath();
+          ctx.arc(-6, -3, 3.5, 0, Math.PI * 2);
+          ctx.arc(6, -3, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        }
+      }
+
+      for (const b of bullets) {
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (const p of particles) {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      for (const pop of popups) {
+        ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+        ctx.font = "900 18px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#000";
+        ctx.fillText(pop.text, pop.x + 2, pop.y + 2);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.restore();
+    }
+
+    function loop(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+
+      if (gameState === "PLAYING") {
+        updateGame(dt);
+      }
+      drawGame();
+
+      requestAnimationFrame(loop);
+    }
+
+    /* =========================================================================
+       8. 반응형 캔버스 크기 조절 & PC / 모바일 입력 바인딩
+       ========================================================================= */
+    function resizeCanvas() {
+      const wrap = document.getElementById("canvas-wrap");
+      const hudHeight = gameState === "PLAYING" ? 54 : 0;
+      const availW = Math.max(280, wrap.clientWidth - 16);
+      const availH = Math.max(220, wrap.clientHeight - hudHeight - 16);
+      const scale = Math.min(availW / WORLD_W, availH / WORLD_H);
+
+      canvas.style.width = `${Math.floor(WORLD_W * scale)}px`;
+      canvas.style.height = `${Math.floor(WORLD_H * scale)}px`;
+    }
+
+    window.addEventListener("resize", resizeCanvas);
+
+    document.querySelectorAll(".char-card").forEach((card) => {
+      const selectHandler = () => {
+        const charKey = card.getAttribute("data-char");
+        if (!CHARACTERS[charKey]) return;
+        selectedCharKey = charKey;
+        document.querySelectorAll(".char-card").forEach((c) => c.classList.remove("selected"));
+        card.classList.add("selected");
+        resetGameData();
+      };
+      card.addEventListener("click", selectHandler);
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          selectHandler();
+        }
+      });
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (document.activeElement === document.getElementById("nickname-input")) return;
+      keys[e.code] = true;
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+        e.preventDefault();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      keys[e.code] = false;
+    });
+
+    function updateMouseWorldPos(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      mousePos.x = ((clientX - rect.left) / rect.width) * WORLD_W;
+      mousePos.y = ((clientY - rect.top) / rect.height) * WORLD_H;
+      mousePos.active = true;
+    }
+
+    canvas.addEventListener("mousemove", (e) => {
+      updateMouseWorldPos(e.clientX, e.clientY);
+    });
+
+    canvas.addEventListener("mousedown", (e) => {
+      if (gameState !== "PLAYING") return;
+      updateMouseWorldPos(e.clientX, e.clientY);
+      isMouseDown = true;
+      fireNormalShot();
+    });
+
+    window.addEventListener("mouseup", () => {
+      isMouseDown = false;
+    });
+
+    const joystickZone = document.getElementById("joystick-zone");
+    const joystickKnob = document.getElementById("joystick-knob");
+    const MAX_JOY_DIST = 40;
+
+    function updateJoystick(clientX, clientY) {
+      const rect = joystickZone.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+
+      let dx = clientX - centerX;
+      let dy = clientY - centerY;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > MAX_JOY_DIST) {
+        dx = (dx / dist) * MAX_JOY_DIST;
+        dy = (dy / dist) * MAX_JOY_DIST;
+      }
+
+      joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      joyVector.x = dx / MAX_JOY_DIST;
+      joyVector.y = dy / MAX_JOY_DIST;
+    }
+
+    function resetJoystick() {
+      joyTouchId = null;
+      joyVector.x = 0;
+      joyVector.y = 0;
+      joystickKnob.style.transform = "translate(0px, 0px)";
+    }
+
+    joystickZone.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      const touch = e.changedTouches[0];
+      joyTouchId = touch.identifier;
+      updateJoystick(touch.clientX, touch.clientY);
+    }, { passive: false });
+
+    joystickZone.addEventListener("touchmove", (e) => {
+      e.preventDefault();
+      for (const touch of e.changedTouches) {
+        if (touch.identifier === joyTouchId) {
+          updateJoystick(touch.clientX, touch.clientY);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    joystickZone.addEventListener("touchend", (e) => {
+      e.preventDefault();
+      for (const touch of e.changedTouches) {
+        if (touch.identifier === joyTouchId) {
+          resetJoystick();
+          break;
+        }
+      }
+    }, { passive: false });
+
+    joystickZone.addEventListener("touchcancel", resetJoystick);
+
+    const btnFire = document.getElementById("btn-fire");
+    const btnSuper = document.getElementById("btn-super");
+
+    btnFire.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      isTouchFiring = true;
+      fireNormalShot();
+    }, { passive: false });
+
+    btnFire.addEventListener("touchend", (e) => {
+      e.preventDefault();
+      isTouchFiring = false;
+    }, { passive: false });
+
+    btnFire.addEventListener("touchcancel", () => {
+      isTouchFiring = false;
+    });
+
+    btnSuper.addEventListener("click", () => {
+      fireSuperShot();
+    });
+
+    /* =========================================================================
+       9. 버튼 및 랭킹 저장 이벤트
+       ========================================================================= */
+    document.getElementById("btn-start").addEventListener("click", () => {
+      startGame();
+      resizeCanvas();
+    });
+
+    document.getElementById("btn-restart").addEventListener("click", () => {
+      startGame();
+      resizeCanvas();
+    });
+
+    document.getElementById("btn-home").addEventListener("click", () => {
+      setScreen("START");
+      resizeCanvas();
+      refreshAllRankings();
+    });
+
+    document.getElementById("btn-save-rank").addEventListener("click", async () => {
+      if (isSavingRank) return;
+
+      const nickInput = document.getElementById("nickname-input");
+      const saveBtn = document.getElementById("btn-save-rank");
+      const feedbackEl = document.getElementById("save-feedback");
+      const nickname = nickInput.value.trim();
+
+      if (!NICKNAME_REGEX.test(nickname)) {
+        feedbackEl.textContent = "닉네임은 2~6자의 한글, 영문, 숫자만 가능해!";
+        feedbackEl.className = "feedback-msg err";
+        nickInput.focus();
+        return;
+      }
+
+      isSavingRank = true;
+      saveBtn.disabled = true;
+      nickInput.disabled = true;
+      feedbackEl.textContent = "기록을 저장하는 중...";
+      feedbackEl.className = "feedback-msg";
+
+      try {
+        const updatedTop3 = await saveRanking(nickname, score);
+        renderRankingList(document.getElementById("over-ranking-list"), updatedTop3);
+        renderRankingList(document.getElementById("start-ranking-list"), updatedTop3);
+
+        feedbackEl.textContent = "기록 등록 완료! TOP 3 랭킹이 갱신됐어 🎉";
+        feedbackEl.className = "feedback-msg ok";
+      } catch (err) {
+        console.error(err);
+        feedbackEl.textContent = "저장에 실패했어. 인터넷 연결을 확인하고 다시 눌러 줘!";
+        feedbackEl.className = "feedback-msg err";
+        isSavingRank = false;
+        saveBtn.disabled = false;
+        nickInput.disabled = false;
+      }
+    });
+
+    document.getElementById("start-room-label").textContent = `방 ID: ${GAME_ROOM_ID}`;
+    document.getElementById("over-room-label").textContent = `방 ID: ${GAME_ROOM_ID}`;
+
+    resetGameData();
+    resizeCanvas();
+    refreshAllRankings();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>

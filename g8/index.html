@@ -1,0 +1,1426 @@
+```html
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>코우미의 택티컬 슈터 (폭발 반경 시각화 + 실시간 피해 HUD)</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #090d16;
+      color: #f8fafc;
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: radial-gradient(circle at 50% 35%, #1d263b 0%, #0f172a 65%, #070b14 100%);
+      cursor: crosshair;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .scope-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+      background: radial-gradient(circle at center, transparent 22%, rgba(0, 0, 0, 0.88) 68%);
+      z-index: 6;
+    }
+
+    .scope-overlay.active {
+      opacity: 1;
+    }
+
+    .top-hud {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 70, 85, 0.45);
+      backdrop-filter: blur(8px);
+      padding: 8px 18px;
+      border-radius: 12px;
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    .team-score {
+      font-size: 20px;
+      font-weight: 900;
+      letter-spacing: 1px;
+    }
+
+    .team-score.ally {
+      color: #2dd4bf;
+    }
+
+    .team-score.enemy {
+      color: #ff4655;
+    }
+
+    .round-center {
+      text-align: center;
+      min-width: 155px;
+    }
+
+    .round-label {
+      font-size: 11px;
+      color: #94a3b8;
+      text-transform: uppercase;
+    }
+
+    .round-timer {
+      font-size: 20px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+
+    .round-timer.spike-live {
+      color: #ff4655;
+    }
+
+    .blast-preview {
+      margin-top: 4px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #2dd4bf;
+      display: none;
+    }
+
+    .blast-preview.visible {
+      display: block;
+    }
+
+    .blast-preview.warn {
+      color: #fbbf24;
+    }
+
+    .blast-preview.danger {
+      color: #ff4655;
+    }
+
+    .top-left {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      display: flex;
+      gap: 10px;
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    .mini-card {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 10px;
+      padding: 8px 12px;
+    }
+
+    .mini-card .k {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .mini-card .v {
+      font-size: 16px;
+      font-weight: 800;
+      color: #fbbf24;
+    }
+
+    .top-right {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      display: flex;
+      gap: 8px;
+      z-index: 15;
+    }
+
+    .hud-btn {
+      background: rgba(15, 23, 42, 0.85);
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .hud-btn:hover {
+      background: rgba(30, 41, 59, 0.95);
+    }
+
+    .crosshair {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 24px;
+      height: 24px;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .ch-line {
+      position: absolute;
+      background: #00ffaa;
+      box-shadow: 0 0 6px rgba(0, 255, 170, 0.85);
+    }
+
+    .ch-top { width: 2px; height: 6px; left: 11px; top: 0; }
+    .ch-bot { width: 2px; height: 6px; left: 11px; bottom: 0; }
+    .ch-left { height: 2px; width: 6px; top: 11px; left: 0; }
+    .ch-right { height: 2px; width: 6px; top: 11px; right: 0; }
+    .ch-dot {
+      position: absolute;
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: #ffffff;
+      left: 10.5px;
+      top: 10.5px;
+    }
+
+    .bottom-hud {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 14px;
+      pointer-events: none;
+      z-index: 12;
+      flex-wrap: wrap;
+    }
+
+    .hp-box {
+      background: rgba(15, 23, 42, 0.85);
+      border-left: 4px solid #2dd4bf;
+      border-radius: 10px;
+      padding: 10px 16px;
+      min-width: 150px;
+    }
+
+    .hp-label {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .hp-val {
+      font-size: 28px;
+      font-weight: 900;
+      color: #2dd4bf;
+      line-height: 1.1;
+    }
+
+    .hp-val.low {
+      color: #ff4655;
+    }
+
+    .skills-box {
+      display: flex;
+      gap: 10px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 12px;
+      padding: 8px 12px;
+    }
+
+    .skill-slot {
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      border-radius: 8px;
+      padding: 6px 10px;
+      min-width: 86px;
+      text-align: center;
+    }
+
+    .skill-key {
+      font-size: 11px;
+      font-weight: 800;
+      color: #fbbf24;
+    }
+
+    .skill-name {
+      font-size: 12px;
+      font-weight: 700;
+      color: #f1f5f9;
+      margin-top: 2px;
+    }
+
+    .skill-cd {
+      font-size: 11px;
+      color: #38bdf8;
+      margin-top: 2px;
+    }
+
+    .weapon-box {
+      background: rgba(15, 23, 42, 0.85);
+      border-right: 4px solid #ff4655;
+      border-radius: 10px;
+      padding: 10px 16px;
+      text-align: right;
+      min-width: 190px;
+    }
+
+    .weapon-name {
+      font-size: 15px;
+      font-weight: 900;
+      color: #f8fafc;
+    }
+
+    .ammo-text {
+      font-size: 22px;
+      font-weight: 900;
+      color: #ff4655;
+      margin-top: 2px;
+    }
+
+    .weapon-hint {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+
+    .center-prompt {
+      position: absolute;
+      top: 64%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid #fbbf24;
+      color: #fde047;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      z-index: 12;
+      pointer-events: none;
+      display: none;
+    }
+
+    .modal {
+      position: absolute;
+      inset: 0;
+      background: rgba(6, 9, 18, 0.84);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 25;
+    }
+
+    .modal.hidden {
+      display: none;
+    }
+
+    .panel {
+      max-width: 540px;
+      width: 100%;
+      background: #111827;
+      border: 1px solid rgba(255, 70, 85, 0.45);
+      border-radius: 20px;
+      padding: 26px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .tag {
+      display: inline-block;
+      background: rgba(255, 70, 85, 0.16);
+      color: #ff7582;
+      border: 1px solid rgba(255, 70, 85, 0.4);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: 26px;
+      margin-bottom: 8px;
+    }
+
+    .sub {
+      color: #cbd5e1;
+      font-size: 14px;
+      line-height: 1.55;
+      margin-bottom: 16px;
+    }
+
+    .guide-box {
+      text-align: left;
+      background: rgba(15, 23, 42, 0.9);
+      border-radius: 14px;
+      padding: 14px 16px;
+      margin-bottom: 20px;
+      font-size: 13px;
+      line-height: 1.75;
+      color: #e2e8f0;
+    }
+
+    .guide-box li {
+      list-style: none;
+    }
+
+    .start-btn {
+      width: 100%;
+      background: linear-gradient(135deg, #ff4655, #e11d48);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      padding: 14px;
+      font-size: 16px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 10px 24px rgba(255, 70, 85, 0.35);
+    }
+
+    .start-btn:hover {
+      filter: brightness(1.08);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="gameCanvas"></canvas>
+    <div class="scope-overlay" id="scopeOverlay"></div>
+
+    <div class="top-left">
+      <div class="mini-card">
+        <div class="k">처치 (KILLS)</div>
+        <div class="v" id="killsEl">0</div>
+      </div>
+      <div class="mini-card">
+        <div class="k">점수</div>
+        <div class="v" id="scoreEl">0</div>
+      </div>
+    </div>
+
+    <div class="top-hud">
+      <div class="team-score ally" id="allyScoreEl">0</div>
+      <div class="round-center">
+        <div class="round-label" id="roundLabelEl">ROUND 1 · ATTACK</div>
+        <div class="round-timer" id="roundTimerEl">60</div>
+        <div class="blast-preview" id="blastPreviewEl">예상 폭발 피해: 0</div>
+      </div>
+      <div class="team-score enemy" id="enemyScoreEl">0</div>
+    </div>
+
+    <div class="top-right">
+      <button class="hud-btn" id="soundToggle" type="button">🔊 사운드 ON</button>
+      <button class="hud-btn" id="resetBtn" type="button">↺ 리셋</button>
+    </div>
+
+    <div class="crosshair" id="crosshair">
+      <div class="ch-line ch-top"></div>
+      <div class="ch-line ch-bot"></div>
+      <div class="ch-line ch-left"></div>
+      <div class="ch-line ch-right"></div>
+      <div class="ch-dot"></div>
+    </div>
+
+    <div class="center-prompt" id="centerPrompt">[G] 키를 꾹 눌러 스파이크 설치!</div>
+
+    <div class="bottom-hud">
+      <div class="hp-box">
+        <div class="hp-label">HP / SHIELD</div>
+        <div class="hp-val" id="hpEl">100</div>
+      </div>
+
+      <div class="skills-box">
+        <div class="skill-slot">
+          <div class="skill-key">[E] 연막</div>
+          <div class="skill-name">다크 슈라우드</div>
+          <div class="skill-cd" id="smokeCdEl">READY</div>
+        </div>
+        <div class="skill-slot">
+          <div class="skill-key">[F] 펄스</div>
+          <div class="skill-name">스팅 펄스</div>
+          <div class="skill-cd" id="pulseCdEl">READY</div>
+        </div>
+        <div class="skill-slot">
+          <div class="skill-key">[G] 스파이크</div>
+          <div class="skill-name" id="spikeModeLabel">설치 / 해제</div>
+          <div class="skill-cd" id="zoomStateEl">줌: OFF</div>
+        </div>
+      </div>
+
+      <div class="weapon-box">
+        <div class="weapon-name" id="weaponNameEl">VANDAL</div>
+        <div class="ammo-text" id="ammoEl">25 / ∞</div>
+        <div class="weapon-hint">[1/2/3] 무기 · [R] 재장전 · [우클릭] 줌</div>
+      </div>
+    </div>
+
+    <div class="modal" id="startModal">
+      <div class="panel">
+        <div class="tag">BLAST RADIUS RING + LIVE HUD</div>
+        <h1>코우미의 택티컬 사이트</h1>
+        <p class="sub">
+          스파이크 활성화 시 사이트 바닥에 <strong>폭발 반경 구역선</strong>이 표시되고, 상단에 <strong>실시간 예상 폭발 피해량</strong>이 떠!
+        </p>
+        <ul class="guide-box">
+          <li>🔴 <strong>폭발 반경 시각화:</strong> 스파이크 설치 중 바닥에 폭발 위험 반경 링/구역선이 그려져!</li>
+          <li>📊 <strong>실시간 예상 피해:</strong> 현재 내 위치 기준 예상 폭발 피해량을 상단 HUD에서 실시간 확인!</li>
+          <li>💣 <strong>공격/수비 모드:</strong> <code>G</code>를 꾹 눌러 스파이크 설치/해제, <code>1/2/3</code> 무기, <code>E/F</code> 스킬</li>
+        </ul>
+        <button class="start-btn" id="startPlayBtn" type="button">전투 시작하기</button>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="endModal">
+      <div class="panel">
+        <div class="tag" id="endTag">ROUND RESULT</div>
+        <h1 id="endTitle">승리!</h1>
+        <p class="sub" id="endDesc">멋진 택티컬 플레이였어!</p>
+        <button class="start-btn" id="nextBtn" type="button">다음 라운드 시작</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const stage = document.getElementById("stage");
+    const scopeOverlay = document.getElementById("scopeOverlay");
+    const centerPrompt = document.getElementById("centerPrompt");
+
+    const killsEl = document.getElementById("killsEl");
+    const scoreEl = document.getElementById("scoreEl");
+    const allyScoreEl = document.getElementById("allyScoreEl");
+    const enemyScoreEl = document.getElementById("enemyScoreEl");
+    const roundLabelEl = document.getElementById("roundLabelEl");
+    const roundTimerEl = document.getElementById("roundTimerEl");
+    const blastPreviewEl = document.getElementById("blastPreviewEl");
+    const hpEl = document.getElementById("hpEl");
+    const weaponNameEl = document.getElementById("weaponNameEl");
+    const ammoEl = document.getElementById("ammoEl");
+    const smokeCdEl = document.getElementById("smokeCdEl");
+    const pulseCdEl = document.getElementById("pulseCdEl");
+    const zoomStateEl = document.getElementById("zoomStateEl");
+    const spikeModeLabel = document.getElementById("spikeModeLabel");
+
+    const startModal = document.getElementById("startModal");
+    const endModal = document.getElementById("endModal");
+    const startPlayBtn = document.getElementById("startPlayBtn");
+    const nextBtn = document.getElementById("nextBtn");
+    const soundToggle = document.getElementById("soundToggle");
+    const resetBtn = document.getElementById("resetBtn");
+    const endTag = document.getElementById("endTag");
+    const endTitle = document.getElementById("endTitle");
+    const endDesc = document.getElementById("endDesc");
+
+    let W = (canvas.width = window.innerWidth);
+    let H = (canvas.height = window.innerHeight);
+
+    window.addEventListener("resize", () => {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+    });
+
+    let audioCtx = null;
+    let soundOn = true;
+
+    function tone(freq, dur, type = "triangle", vol = 0.06) {
+      if (!soundOn) return;
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + dur);
+    }
+
+    soundToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      soundOn = !soundOn;
+      soundToggle.textContent = soundOn ? "🔊 사운드 ON" : "🔇 사운드 OFF";
+    });
+
+    const WEAPONS = {
+      1: { name: "VANDAL", mag: 25, ammo: 25, dmg: 38, headMult: 2.4, fireRate: 0.14, reloadTime: 1.15, spread: 0.012 },
+      2: { name: "OPERATOR", mag: 5, ammo: 5, dmg: 115, headMult: 1.5, fireRate: 0.85, reloadTime: 1.65, spread: 0.002 },
+      3: { name: "SHERIFF", mag: 8, ammo: 8, dmg: 58, headMult: 2.3, fireRate: 0.28, reloadTime: 1.0, spread: 0.018 }
+    };
+
+    const SPIKE_COUNTDOWN = 35.0;
+    const INTERACT_RADIUS_X = 140;
+    const INTERACT_RADIUS_YAW = 105;
+    const BLAST_RADIUS_X = 210;
+    const BLAST_RADIUS_YAW = 155;
+    const MAX_BLAST_DAMAGE = 150;
+
+    const game = {
+      roundActive: false,
+      matchOver: false,
+      round: 1,
+      isAttackSide: true,
+      allyWins: 0,
+      enemyWins: 0,
+      kills: 0,
+      score: 0,
+      timeLeft: 60,
+      spikePlanted: false,
+      spikeTimer: SPIKE_COUNTDOWN,
+      spikeBeepAccum: 0,
+      actionProgress: 0,
+      blastFlash: 0,
+      hp: 100,
+      playerX: 0,
+      yaw: 0,
+      pitch: 0,
+      scoped: false,
+      weaponKey: 1,
+      reloading: false,
+      reloadTimer: 0,
+      fireCooldown: 0,
+      smokeCd: 0,
+      pulseCd: 0,
+      smokes: [],
+      pulses: [],
+      enemies: [],
+      tracers: [],
+      sparks: [],
+      keys: {},
+      mouseDown: false,
+      lastTime: performance.now()
+    };
+
+    function isNearSpikeSite() {
+      return Math.abs(game.playerX) < INTERACT_RADIUS_X && Math.abs(game.yaw) < INTERACT_RADIUS_YAW;
+    }
+
+    function computeBlastDamage() {
+      const normX = Math.abs(game.playerX) / BLAST_RADIUS_X;
+      const normYaw = Math.abs(game.yaw) / BLAST_RADIUS_YAW;
+      const distRatio = Math.hypot(normX, normYaw);
+      if (distRatio >= 1) return 0;
+
+      const falloff = Math.pow(1 - distRatio, 1.25);
+      return Math.round(MAX_BLAST_DAMAGE * falloff);
+    }
+
+    function triggerSpikeExplosion() {
+      game.blastFlash = 1.0;
+      tone(95, 0.45, "sawtooth", 0.12);
+      tone(58, 0.55, "square", 0.09);
+
+      const sp = project(0, 52, 470);
+      for (let i = 0; i < 36; i++) {
+        const a = (Math.PI * 2 * i) / 36;
+        const speed = 140 + Math.random() * 280;
+        game.sparks.push({
+          x: sp.sx,
+          y: sp.sy,
+          vx: Math.cos(a) * speed,
+          vy: Math.sin(a) * speed,
+          life: 0.75,
+          color: i % 2 === 0 ? "#ff4655" : "#fbbf24"
+        });
+      }
+
+      const blastDmg = computeBlastDamage();
+      if (blastDmg > 0) {
+        game.hp = Math.max(0, game.hp - blastDmg);
+        syncHud();
+        if (game.hp <= 0) {
+          finishRound(false, `스파이크 폭발 피해 ${blastDmg}를 입어 쓰러졌어! 💥`);
+          return;
+        }
+        finishRound(game.isAttackSide, `폭발 거리 감쇠로 ${blastDmg} 피해만 입고 생존했어! 💥`);
+      } else {
+        finishRound(game.isAttackSide, "폭발 범위 밖 안전지대에서 스파이크 폭파를 지켜냈어! 💥");
+      }
+    }
+
+    function currentWeapon() {
+      return WEAPONS[game.weaponKey];
+    }
+
+    function selectWeapon(num) {
+      if (!WEAPONS[num] || game.weaponKey === num) return;
+      game.weaponKey = num;
+      game.reloading = false;
+      game.reloadTimer = 0;
+      if (num !== 2) game.scoped = false;
+      syncHud();
+    }
+
+    function reloadWeapon() {
+      const w = currentWeapon();
+      if (game.reloading || w.ammo === w.mag) return;
+      game.reloading = true;
+      game.reloadTimer = w.reloadTime;
+      tone(320, 0.12, "sine", 0.05);
+      syncHud();
+    }
+
+    function useSmoke() {
+      if (!game.roundActive || game.smokeCd > 0) return;
+      game.smokeCd = 10;
+      const z = 480 + Math.random() * 140;
+      game.smokes.push({
+        x: (Math.random() - 0.5) * 260,
+        y: (Math.random() - 0.5) * 60,
+        z,
+        radius: 95,
+        life: 6.5
+      });
+      tone(140, 0.25, "sawtooth", 0.05);
+      syncHud();
+    }
+
+    function usePulse() {
+      if (!game.roundActive || game.pulseCd > 0) return;
+      game.pulseCd = 8;
+      game.pulses.push({
+        x: game.playerX,
+        y: 20,
+        z: 520,
+        radius: 20,
+        maxRadius: 260,
+        life: 0.55
+      });
+      tone(780, 0.18, "square", 0.05);
+
+      for (const e of game.enemies) {
+        if (e.hp > 0) {
+          e.hp -= 25;
+          e.slowTimer = 2.5;
+          if (e.hp <= 0) onEnemyKilled(e, false);
+        }
+      }
+      syncHud();
+    }
+
+    function onEnemyKilled(enemy, isHeadshot) {
+      enemy.hp = 0;
+      game.kills += 1;
+      game.score += isHeadshot ? 200 : 120;
+      tone(isHeadshot ? 1050 : 760, 0.14, "sine", 0.08);
+
+      const p = project(enemy.x, enemy.y, enemy.z);
+      for (let i = 0; i < 16; i++) {
+        const a = (Math.PI * 2 * i) / 16;
+        game.sparks.push({
+          x: p.sx,
+          y: p.sy,
+          vx: Math.cos(a) * (100 + Math.random() * 160),
+          vy: Math.sin(a) * (100 + Math.random() * 160),
+          life: 0.45,
+          color: isHeadshot ? "#fbbf24" : "#ff4655"
+        });
+      }
+      syncHud();
+    }
+
+    function project(x, y, z) {
+      const fov = game.scoped ? 920 : 540;
+      const safeZ = Math.max(90, z);
+      const scale = fov / safeZ;
+      const sx = W * 0.5 + (x - game.playerX * 0.65 - game.yaw) * scale;
+      const sy = H * 0.54 + (y - game.pitch) * scale;
+      return { sx, sy, scale };
+    }
+
+    function spawnRoundEnemies() {
+      const count = Math.min(5, 2 + game.round);
+      game.enemies = [];
+      for (let i = 0; i < count; i++) {
+        game.enemies.push({
+          x: (Math.random() * 2 - 1) * 230,
+          y: 10,
+          z: 460 + i * 110 + Math.random() * 90,
+          vx: (Math.random() < 0.5 ? -1 : 1) * (65 + game.round * 12),
+          hp: 100,
+          maxHp: 100,
+          shootTimer: 1.2 + Math.random() * 1.4,
+          slowTimer: 0,
+          strafeTimer: 1.0 + Math.random() * 1.5
+        });
+      }
+    }
+
+    function startRound() {
+      game.roundActive = true;
+      game.isAttackSide = game.round % 2 === 1;
+      game.timeLeft = 60;
+      game.spikePlanted = !game.isAttackSide;
+      game.spikeTimer = SPIKE_COUNTDOWN;
+      game.spikeBeepAccum = 0;
+      game.actionProgress = 0;
+      game.blastFlash = 0;
+      game.hp = 100;
+      game.playerX = 0;
+      game.yaw = 0;
+      game.pitch = 0;
+      game.scoped = false;
+      game.reloading = false;
+      game.reloadTimer = 0;
+      game.smokeCd = 0;
+      game.pulseCd = 0;
+      game.smokes = [];
+      game.pulses = [];
+      game.tracers = [];
+      game.sparks = [];
+
+      for (const k of [1, 2, 3]) {
+        WEAPONS[k].ammo = WEAPONS[k].mag;
+      }
+
+      spawnRoundEnemies();
+      endModal.classList.add("hidden");
+      syncHud();
+    }
+
+    function finishRound(allyWon, reasonText) {
+      if (!game.roundActive) return;
+      game.roundActive = false;
+      game.scoped = false;
+      scopeOverlay.classList.remove("active");
+      centerPrompt.style.display = "none";
+
+      if (allyWon) {
+        game.allyWins += 1;
+        game.score += 300;
+      } else {
+        game.enemyWins += 1;
+      }
+
+      syncHud();
+
+      if (game.allyWins >= 3 || game.enemyWins >= 3) {
+        game.matchOver = true;
+        const matchWon = game.allyWins > game.enemyWins;
+        endTag.textContent = "MATCH FINISHED";
+        endTitle.textContent = matchWon ? "매치 승리! 🏆" : "매치 패배 💀";
+        endDesc.textContent = `${reasonText} · 최종 점수 ${game.score.toLocaleString()}점`;
+        nextBtn.textContent = "새 매치 시작하기";
+      } else {
+        game.matchOver = false;
+        endTag.textContent = `ROUND ${game.round} END`;
+        endTitle.textContent = allyWon ? "라운드 승리!" : "라운드 패배";
+        endDesc.textContent = reasonText;
+        nextBtn.textContent = `ROUND ${game.round + 1} 시작`;
+      }
+
+      endModal.classList.remove("hidden");
+    }
+
+    function fireWeapon() {
+      if (!game.roundActive || game.reloading || game.fireCooldown > 0) return;
+      const w = currentWeapon();
+      if (w.ammo <= 0) {
+        reloadWeapon();
+        return;
+      }
+
+      w.ammo -= 1;
+      game.fireCooldown = w.fireRate;
+      tone(game.weaponKey === 2 ? 190 : 460, game.weaponKey === 2 ? 0.18 : 0.07, "sawtooth", 0.06);
+
+      const aimX = W * 0.5 + (Math.random() - 0.5) * W * w.spread;
+      const aimY = H * 0.5 + (Math.random() - 0.5) * H * w.spread;
+
+      const alive = game.enemies
+        .filter((e) => e.hp > 0)
+        .sort((a, b) => a.z - b.z);
+
+      let hitTarget = null;
+      let hitPos = { x: aimX, y: aimY };
+      let headshot = false;
+
+      for (const e of alive) {
+        const p = project(e.x, e.y, e.z);
+        const bodyW = 46 * p.scale;
+        const bodyH = 92 * p.scale;
+        const headR = 16 * p.scale;
+        const headY = p.sy - bodyH * 0.62;
+
+        if (Math.hypot(aimX - p.sx, aimY - headY) <= headR * 1.15) {
+          hitTarget = e;
+          hitPos = { x: aimX, y: headY };
+          headshot = true;
+          break;
+        }
+
+        if (
+          Math.abs(aimX - p.sx) <= bodyW * 0.55 &&
+          aimY >= p.sy - bodyH * 0.55 &&
+          aimY <= p.sy + bodyH * 0.45
+        ) {
+          hitTarget = e;
+          hitPos = { x: aimX, y: aimY };
+          headshot = false;
+          break;
+        }
+      }
+
+      game.tracers.push({
+        x1: W * 0.5,
+        y1: H * 0.86,
+        x2: hitPos.x,
+        y2: hitPos.y,
+        life: 0.08,
+        color: headshot ? "#fbbf24" : "#00ffaa"
+      });
+
+      if (hitTarget) {
+        const dmg = headshot ? Math.round(w.dmg * w.headMult) : w.dmg;
+        hitTarget.hp -= dmg;
+        game.score += headshot ? 60 : 25;
+
+        game.sparks.push({
+          x: hitPos.x,
+          y: hitPos.y,
+          vx: (Math.random() - 0.5) * 140,
+          vy: (Math.random() - 0.5) * 140,
+          life: 0.25,
+          color: headshot ? "#fde047" : "#38bdf8"
+        });
+
+        if (hitTarget.hp <= 0) {
+          onEnemyKilled(hitTarget, headshot);
+        }
+      }
+
+      if (w.ammo === 0) {
+        reloadWeapon();
+      }
+      syncHud();
+    }
+
+    function syncHud() {
+      const w = currentWeapon();
+      killsEl.textContent = String(game.kills);
+      scoreEl.textContent = game.score.toLocaleString();
+      allyScoreEl.textContent = String(game.allyWins);
+      enemyScoreEl.textContent = String(game.enemyWins);
+
+      const sideText = game.isAttackSide ? "ATTACK" : "DEFENCE";
+      roundLabelEl.textContent = game.spikePlanted
+        ? `ROUND ${game.round} · SPIKE ARMED`
+        : `ROUND ${game.round} · ${sideText}`;
+
+      if (game.spikePlanted) {
+        roundTimerEl.textContent = `${Math.max(0, game.spikeTimer).toFixed(1)}s`;
+        roundTimerEl.classList.add("spike-live");
+
+        const estDmg = computeBlastDamage();
+        blastPreviewEl.classList.add("visible");
+        blastPreviewEl.classList.remove("warn", "danger");
+        if (estDmg >= 70) {
+          blastPreviewEl.classList.add("danger");
+          blastPreviewEl.textContent = `예상 폭발 피해: ${estDmg} (위험!)`;
+        } else if (estDmg > 0) {
+          blastPreviewEl.classList.add("warn");
+          blastPreviewEl.textContent = `예상 폭발 피해: ${estDmg} (감쇠)`;
+        } else {
+          blastPreviewEl.textContent = `예상 폭발 피해: 0 (안전)`;
+        }
+      } else {
+        roundTimerEl.textContent = String(Math.max(0, Math.ceil(game.timeLeft)));
+        roundTimerEl.classList.remove("spike-live");
+        blastPreviewEl.classList.remove("visible", "warn", "danger");
+      }
+
+      spikeModeLabel.textContent = game.isAttackSide && !game.spikePlanted ? "스파이크 설치" : "스파이크 해제";
+
+      hpEl.textContent = String(Math.max(0, Math.ceil(game.hp)));
+      hpEl.classList.toggle("low", game.hp <= 35);
+
+      weaponNameEl.textContent = w.name;
+      ammoEl.textContent = game.reloading ? "RELOADING..." : `${w.ammo} / ∞`;
+      smokeCdEl.textContent = game.smokeCd > 0 ? `${game.smokeCd.toFixed(1)}s` : "READY";
+      pulseCdEl.textContent = game.pulseCd > 0 ? `${game.pulseCd.toFixed(1)}s` : "READY";
+      zoomStateEl.textContent = game.scoped ? "줌: ON (2x)" : "줌: OFF";
+      scopeOverlay.classList.toggle("active", game.scoped && game.roundActive);
+    }
+
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      game.keys[k] = true;
+      if (!game.roundActive) return;
+      if (k === "1") selectWeapon(1);
+      if (k === "2") selectWeapon(2);
+      if (k === "3") selectWeapon(3);
+      if (k === "r") reloadWeapon();
+      if (k === "e") useSmoke();
+      if (k === "f") usePulse();
+    });
+
+    window.addEventListener("keyup", (e) => {
+      game.keys[e.key.toLowerCase()] = false;
+    });
+
+    stage.addEventListener("mousedown", (e) => {
+      if (!game.roundActive) return;
+      if (document.pointerLockElement !== stage && stage.requestPointerLock) {
+        try { stage.requestPointerLock(); } catch (_) {}
+      }
+      if (e.button === 0) {
+        game.mouseDown = true;
+        fireWeapon();
+      } else if (e.button === 2) {
+        if (game.weaponKey === 2) {
+          game.scoped = !game.scoped;
+          syncHud();
+        }
+      }
+    });
+
+    window.addEventListener("mouseup", (e) => {
+      if (e.button === 0) game.mouseDown = false;
+    });
+
+    stage.addEventListener("contextmenu", (e) => e.preventDefault());
+
+    window.addEventListener("mousemove", (e) => {
+      if (!game.roundActive) return;
+      const sens = game.scoped ? 0.25 : 0.45;
+      if (document.pointerLockElement === stage) {
+        game.yaw += e.movementX * sens;
+        game.pitch += e.movementY * sens;
+      } else {
+        const nx = (e.clientX / W - 0.5) * 2;
+        const ny = (e.clientY / H - 0.5) * 2;
+        game.yaw = nx * 130;
+        game.pitch = ny * 75;
+      }
+      game.yaw = Math.max(-210, Math.min(210, game.yaw));
+      game.pitch = Math.max(-110, Math.min(110, game.pitch));
+    });
+
+    function update(dt) {
+      if (game.blastFlash > 0) {
+        game.blastFlash = Math.max(0, game.blastFlash - dt * 1.8);
+      }
+
+      if (!game.roundActive) {
+        centerPrompt.style.display = "none";
+        return;
+      }
+
+      if (!game.spikePlanted) {
+        game.timeLeft -= dt;
+        if (game.timeLeft <= 0) {
+          game.timeLeft = 0;
+          finishRound(!game.isAttackSide, "스파이크 설치 제한 시간이 종료됐어!");
+          return;
+        }
+      } else {
+        game.spikeTimer -= dt;
+        const interval = game.spikeTimer < 8 ? 0.25 : game.spikeTimer < 16 ? 0.5 : 0.9;
+        game.spikeBeepAccum += dt;
+        if (game.spikeBeepAccum >= interval) {
+          game.spikeBeepAccum = 0;
+          tone(game.spikeTimer < 8 ? 1120 : 880, 0.06, "sine", 0.045);
+        }
+
+        if (game.spikeTimer <= 0) {
+          game.spikeTimer = 0;
+          triggerSpikeExplosion();
+          return;
+        }
+      }
+
+      const moveSpeed = game.scoped ? 120 : 210;
+      if (game.keys["a"] || game.keys["arrowleft"]) game.playerX -= moveSpeed * dt;
+      if (game.keys["d"] || game.keys["arrowright"]) game.playerX += moveSpeed * dt;
+      game.playerX = Math.max(-230, Math.min(230, game.playerX));
+
+      if (game.fireCooldown > 0) game.fireCooldown = Math.max(0, game.fireCooldown - dt);
+      if (game.smokeCd > 0) game.smokeCd = Math.max(0, game.smokeCd - dt);
+      if (game.pulseCd > 0) game.pulseCd = Math.max(0, game.pulseCd - dt);
+
+      if (game.reloading) {
+        game.reloadTimer -= dt;
+        if (game.reloadTimer <= 0) {
+          game.reloading = false;
+          currentWeapon().ammo = currentWeapon().mag;
+          syncHud();
+        }
+      } else if (game.mouseDown && game.weaponKey === 1) {
+        fireWeapon();
+      }
+
+      const canPlant = game.isAttackSide && !game.spikePlanted;
+      const canDefuse = game.spikePlanted;
+
+      if (isNearSpikeSite() && (canPlant || canDefuse)) {
+        centerPrompt.style.display = "block";
+        if (canPlant) {
+          centerPrompt.textContent = `[G] 키를 꾹 눌러 스파이크 설치 (${Math.floor(game.actionProgress)}%)`;
+        } else {
+          centerPrompt.textContent = `[G] 키를 꾹 눌러 스파이크 해제 (${Math.floor(game.actionProgress)}%)`;
+        }
+
+        if (game.keys["g"]) {
+          game.actionProgress += 42 * dt;
+          if (game.actionProgress >= 100) {
+            game.actionProgress = 0;
+            if (canPlant) {
+              game.spikePlanted = true;
+              game.spikeTimer = SPIKE_COUNTDOWN;
+              game.score += 150;
+              tone(920, 0.22, "triangle", 0.08);
+            } else if (canDefuse) {
+              finishRound(!game.isAttackSide, "스파이크를 안전하게 해제했어!");
+              return;
+            }
+          }
+        } else {
+          game.actionProgress = Math.max(0, game.actionProgress - 22 * dt);
+        }
+      } else {
+        centerPrompt.style.display = "none";
+        game.actionProgress = Math.max(0, game.actionProgress - 18 * dt);
+      }
+
+      for (let i = game.smokes.length - 1; i >= 0; i--) {
+        game.smokes[i].life -= dt;
+        if (game.smokes[i].life <= 0) game.smokes.splice(i, 1);
+      }
+
+      for (let i = game.pulses.length - 1; i >= 0; i--) {
+        const p = game.pulses[i];
+        p.life -= dt;
+        p.radius += 420 * dt;
+        if (p.life <= 0) game.pulses.splice(i, 1);
+      }
+
+      let aliveCount = 0;
+      for (const e of game.enemies) {
+        if (e.hp <= 0) continue;
+        aliveCount += 1;
+
+        if (e.slowTimer > 0) e.slowTimer -= dt;
+        const speedFactor = e.slowTimer > 0 ? 0.35 : 1.0;
+
+        e.x += e.vx * speedFactor * dt;
+        if (e.x < -240 || e.x > 240) e.vx *= -1;
+
+        e.strafeTimer -= dt;
+        if (e.strafeTimer <= 0) {
+          e.strafeTimer = 1.1 + Math.random() * 1.4;
+          if (Math.random() < 0.65) e.vx *= -1;
+        }
+
+        const inSmoke = game.smokes.some(
+          (s) => Math.hypot(e.x - s.x, e.z - s.z) < s.radius * 1.1
+        );
+
+        e.shootTimer -= dt * (e.slowTimer > 0 ? 0.5 : 1.0);
+        if (e.shootTimer <= 0) {
+          e.shootTimer = 1.6 + Math.random() * 1.3;
+          const hitChance = inSmoke ? 0.12 : 0.45;
+          if (Math.random() < hitChance) {
+            const dmg = inSmoke ? 5 : 11 + game.round * 2;
+            game.hp -= dmg;
+            tone(120, 0.09, "triangle", 0.06);
+            if (game.hp <= 0) {
+              game.hp = 0;
+              syncHud();
+              finishRound(false, "적 에이전트의 사격에 쓰러졌어!");
+              return;
+            }
+          }
+        }
+      }
+
+      if (aliveCount === 0 && !game.spikePlanted) {
+        finishRound(true, "적 에이전트를 모두 처치했어!");
+        return;
+      }
+
+      for (let i = game.tracers.length - 1; i >= 0; i--) {
+        game.tracers[i].life -= dt;
+        if (game.tracers[i].life <= 0) game.tracers.splice(i, 1);
+      }
+      for (let i = game.sparks.length - 1; i >= 0; i--) {
+        const sp = game.sparks[i];
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.life -= dt;
+        if (sp.life <= 0) game.sparks.splice(i, 1);
+      }
+
+      syncHud();
+    }
+
+    function drawBlastRadiusOverlay(sp) {
+      if (!game.spikePlanted) return;
+      const fov = game.scoped ? 920 : 540;
+      const scale = fov / 470;
+      const rx = BLAST_RADIUS_X * scale * 0.72;
+      const ry = BLAST_RADIUS_YAW * scale * 0.34;
+      const pulse = 0.85 + 0.15 * Math.sin(performance.now() * 0.014);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(sp.sx, sp.sy + 10 * scale, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 70, 85, ${0.12 * pulse})`;
+      ctx.fill();
+      ctx.setLineDash([8, 6]);
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = `rgba(255, 70, 85, ${0.85 * pulse})`;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 내부 고위험 코어 링
+      ctx.beginPath();
+      ctx.ellipse(sp.sx, sp.sy + 10 * scale, rx * 0.45, ry * 0.45, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.7)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.font = "800 12px Pretendard, sans-serif";
+      ctx.fillStyle = "#fda4af";
+      ctx.textAlign = "center";
+      ctx.fillText("BLAST RADIUS", sp.sx, sp.sy + ry + 22);
+      ctx.restore();
+    }
+
+    function drawSite() {
+      ctx.save();
+      const horizonY = H * 0.54 - game.pitch * 0.6;
+      const centerX = W * 0.5 - game.playerX * 0.55 - game.yaw * 0.75;
+
+      ctx.strokeStyle = "rgba(45, 212, 191, 0.14)";
+      ctx.lineWidth = 1;
+      for (let i = -10; i <= 10; i++) {
+        ctx.beginPath();
+        ctx.moveTo(centerX + i * 32, horizonY);
+        ctx.lineTo(centerX + i * 170, H);
+        ctx.stroke();
+      }
+      for (let r = 1; r <= 7; r++) {
+        const t = r / 7;
+        const y = horizonY + Math.pow(t, 1.5) * (H - horizonY);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+        ctx.stroke();
+      }
+
+      const boxes = [
+        { x: -135, y: 38, z: 540, w: 68, h: 52 },
+        { x: 135, y: 38, z: 540, w: 68, h: 52 }
+      ];
+      for (const b of boxes) {
+        const p = project(b.x, b.y, b.z);
+        const bw = b.w * p.scale;
+        const bh = b.h * p.scale;
+        ctx.fillStyle = "rgba(30, 41, 59, 0.9)";
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+        ctx.lineWidth = 2;
+        ctx.fillRect(p.sx - bw / 2, p.sy - bh / 2, bw, bh);
+        ctx.strokeRect(p.sx - bw / 2, p.sy - bh / 2, bw, bh);
+      }
+
+      const sp = project(0, 52, 470);
+      drawBlastRadiusOverlay(sp);
+
+      const sr = Math.max(10, 20 * sp.scale);
+      ctx.beginPath();
+      ctx.arc(sp.sx, sp.sy, sr, 0, Math.PI * 2);
+      if (game.spikePlanted) {
+        const blink = Math.sin(performance.now() * 0.016) > 0;
+        const estDmg = computeBlastDamage();
+        ctx.fillStyle = blink ? "rgba(255, 70, 85, 0.65)" : "rgba(251, 191, 36, 0.45)";
+        ctx.fill();
+        ctx.strokeStyle = estDmg > 0 ? "#ff4655" : "#2dd4bf";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "rgba(45, 212, 191, 0.2)";
+        ctx.fill();
+        ctx.strokeStyle = "#2dd4bf";
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.restore();
+    }
+
+    function drawEnemies() {
+      const sorted = [...game.enemies].filter((e) => e.hp > 0).sort((a, b) => b.z - a.z);
+      for (const e of sorted) {
+        const p = project(e.x, e.y, e.z);
+        const bw = 46 * p.scale;
+        const bh = 92 * p.scale;
+        const headR = 16 * p.scale;
+        const headY = p.sy - bh * 0.62;
+
+        ctx.save();
+        ctx.fillStyle = e.slowTimer > 0 ? "#38bdf8" : "#ff4655";
+        ctx.strokeStyle = "#fda4af";
+        ctx.lineWidth = 2;
+        ctx.fillRect(p.sx - bw / 2, p.sy - bh / 2, bw, bh);
+        ctx.strokeRect(p.sx - bw / 2, p.sy - bh / 2, bw, bh);
+
+        ctx.beginPath();
+        ctx.arc(p.sx, headY, headR, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffe4e6";
+        ctx.fill();
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        const barW = bw * 1.1;
+        const barH = 6;
+        const barX = p.sx - barW / 2;
+        const barY = headY - headR - 12;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+        ctx.fillRect(barX, barY, barW, barH);
+        ctx.fillStyle = "#2dd4bf";
+        ctx.fillRect(barX, barY, barW * Math.max(0, e.hp / e.maxHp), barH);
+        ctx.restore();
+      }
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, W, H);
+      drawSite();
+      drawEnemies();
+
+      for (const s of game.smokes) {
+        const p = project(s.x, s.y, s.z);
+        const r = s.radius * p.scale * 1.3;
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.85, s.life * 0.25);
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+        ctx.fillStyle = "#475569";
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (const pl of game.pulses) {
+        const p = project(pl.x, pl.y, pl.z);
+        ctx.save();
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, pl.radius * p.scale * 0.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      for (const tr of game.tracers) {
+        ctx.save();
+        ctx.strokeStyle = tr.color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(tr.x1, tr.y1);
+        ctx.lineTo(tr.x2, tr.y2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      for (const sp of game.sparks) {
+        ctx.save();
+        ctx.fillStyle = sp.color;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (game.blastFlash > 0) {
+        ctx.save();
+        ctx.globalAlpha = game.blastFlash * 0.65;
+        ctx.fillStyle = "#ff4655";
+        ctx.fillRect(0, 0, W, H);
+        ctx.restore();
+      }
+    }
+
+    function loop(now) {
+      const dt = Math.min(0.05, (now - game.lastTime) / 1000);
+      game.lastTime = now;
+      update(dt);
+      render();
+      requestAnimationFrame(loop);
+    }
+
+    startPlayBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      game.round = 1;
+      game.allyWins = 0;
+      game.enemyWins = 0;
+      game.kills = 0;
+      game.score = 0;
+      game.matchOver = false;
+      startModal.classList.add("hidden");
+      startRound();
+    });
+
+    nextBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (game.matchOver) {
+        game.round = 1;
+        game.allyWins = 0;
+        game.enemyWins = 0;
+        game.kills = 0;
+        game.score = 0;
+        game.matchOver = false;
+      } else {
+        game.round += 1;
+      }
+      startRound();
+    });
+
+    resetBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      game.round = 1;
+      game.allyWins = 0;
+      game.enemyWins = 0;
+      game.kills = 0;
+      game.score = 0;
+      game.matchOver = false;
+      startRound();
+    });
+
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
+
+```

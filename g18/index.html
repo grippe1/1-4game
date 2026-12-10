@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>코우미의 블록 블라스트 - 팡팡 에디션</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      --bg-main: #090d1a;
+      --bg-panel: #161f36;
+      --bg-cell: #0b1122;
+      --text-main: #f8fafc;
+      --text-sub: #94a3b8;
+      --accent: #38bdf8;
+      --danger: #f43f5e;
+      --gold: #facc15;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      background: radial-gradient(circle at top, #1e293b 0%, var(--bg-main) 72%);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow-x: hidden;
+    }
+
+    .app-container {
+      width: 100%;
+      max-width: 520px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .screen {
+      display: none;
+      width: 100%;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .screen.active {
+      display: flex;
+    }
+
+    .panel {
+      width: 100%;
+      background: rgba(22, 31, 54, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    .hero-title {
+      font-size: clamp(1.7rem, 6vw, 2.3rem);
+      font-weight: 900;
+      text-align: center;
+      margin: 2px 0;
+      background: linear-gradient(90deg, #38bdf8, #facc15, #f43f5e);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-sub {
+      text-align: center;
+      color: var(--text-sub);
+      font-size: 0.9rem;
+      line-height: 1.45;
+      margin: 0 0 10px 0;
+    }
+
+    .rule-box {
+      background: rgba(9, 13, 26, 0.7);
+      border-radius: 12px;
+      padding: 11px 13px;
+      font-size: 0.85rem;
+      line-height: 1.55;
+      color: #e2e8f0;
+      margin-bottom: 12px;
+    }
+
+    .rule-box strong {
+      color: var(--gold);
+    }
+
+    .btn {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 12px;
+      font-size: 0.98rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #38bdf8, #6366f1);
+      color: #fff;
+      box-shadow: 0 6px 18px rgba(56, 189, 248, 0.35);
+    }
+
+    .btn-secondary {
+      background: #334155;
+      color: #f8fafc;
+    }
+
+    /* 상단 HUD */
+    .hud {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .hud-card {
+      background: rgba(22, 31, 54, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 14px;
+      padding: 7px 8px;
+      text-align: center;
+    }
+
+    .hud-label {
+      font-size: 0.7rem;
+      color: var(--text-sub);
+      font-weight: 700;
+    }
+
+    .hud-value {
+      font-size: clamp(1.08rem, 4vw, 1.4rem);
+      font-weight: 900;
+      margin-top: 2px;
+      color: #fff;
+    }
+
+    .hud-value.fever {
+      color: #fde047;
+      text-shadow: 0 0 10px rgba(250, 204, 21, 0.6);
+    }
+
+    .controls-guide {
+      width: 100%;
+      font-size: 0.76rem;
+      color: var(--text-sub);
+      text-align: center;
+      background: rgba(9, 13, 26, 0.6);
+      padding: 5px 8px;
+      border-radius: 10px;
+      line-height: 1.35;
+    }
+
+    /* 보드 영역 */
+    .board-stage {
+      position: relative;
+      width: 100%;
+      max-width: min(88vw, 408px);
+      aspect-ratio: 1 / 1;
+      background: #10192e;
+      border: 2px solid rgba(148, 163, 184, 0.28);
+      border-radius: 16px;
+      padding: 8px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.55);
+      overflow: visible;
+    }
+
+    .board-stage.fever-border {
+      border-color: #facc15;
+      box-shadow: 0 0 24px rgba(250, 204, 21, 0.35);
+    }
+
+    .board-stage.shake {
+      animation: boardShake 0.24s ease;
+    }
+
+    @keyframes boardShake {
+      0%, 100% { transform: translate(0, 0); }
+      20% { transform: translate(-6px, 2px); }
+      40% { transform: translate(6px, -2px); }
+      60% { transform: translate(-4px, -2px); }
+      80% { transform: translate(4px, 2px); }
+    }
+
+    .board-grid {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      gap: 4px;
+    }
+
+    .cell {
+      background: var(--bg-cell);
+      border-radius: 6px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 1.05rem;
+      transition: transform 0.1s ease, filter 0.1s ease;
+    }
+
+    .cell.filled {
+      box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.35), inset 0 -3px 4px rgba(0, 0, 0, 0.35);
+      animation: popIn 0.14s ease-out;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.75); }
+      100% { transform: scale(1); }
+    }
+
+    .cell.cursor-focus {
+      box-shadow: inset 0 0 0 2px #fde047;
+    }
+
+    .cell.blast {
+      animation: blastAnim 0.28s ease-out forwards;
+    }
+
+    @keyframes blastAnim {
+      0% { transform: scale(1); filter: brightness(2.2); }
+      50% { transform: scale(1.22); background: #ffffff; }
+      100% { transform: scale(0); opacity: 0; }
+    }
+
+    /* 팡팡 파티클 */
+    .particle {
+      position: absolute;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 25;
+      animation: particleFly 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes particleFly {
+      0% {
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(1);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.2);
+      }
+    }
+
+    /* 점수 & 아이템 팝업 */
+    .score-popup {
+      position: absolute;
+      left: 50%;
+      top: 35%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      font-weight: 900;
+      font-size: 1.3rem;
+      color: #fde047;
+      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.9);
+      animation: popupFloat 0.72s ease-out forwards;
+      z-index: 30;
+      white-space: nowrap;
+    }
+
+    @keyframes popupFloat {
+      0% { opacity: 1; transform: translate(-50%, 0) scale(0.88); }
+      100% { opacity: 0; transform: translate(-50%, -44px) scale(1.15); }
+    }
+
+    /* 하단 3개 블록 슬롯 */
+    .dock {
+      width: 100%;
+      min-height: 104px;
+      background: rgba(22, 31, 54, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 16px;
+      padding: 8px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      align-items: center;
+    }
+
+    .piece-slot {
+      height: 88px;
+      border-radius: 12px;
+      background: rgba(9, 13, 26, 0.6);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      cursor: grab;
+      border: 2px solid transparent;
+      transition: border-color 0.12s ease, transform 0.12s ease, opacity 0.15s ease;
+    }
+
+    .piece-slot.selected {
+      border-color: #fde047;
+      background: rgba(250, 204, 21, 0.12);
+      transform: translateY(-2px);
+    }
+
+    .piece-slot.used {
+      opacity: 0.18;
+      pointer-events: none;
+    }
+
+    .mini-grid {
+      display: grid;
+      gap: 2px;
+      pointer-events: none;
+    }
+
+    .mini-cell {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 0.68rem;
+    }
+
+    /* 드래그 중 따라다니는 블록 (보드 칸 크기와 1:1 동일) */
+    .floating-piece {
+      position: fixed;
+      pointer-events: none;
+      z-index: 999;
+      display: grid;
+      transform: translate(-50%, -50%);
+      filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.65));
+    }
+
+    .floating-cell {
+      border-radius: 6px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.35);
+    }
+
+    /* 게임 오버 & 랭킹 */
+    .gameover-title {
+      text-align: center;
+      font-size: 1.7rem;
+      font-weight: 900;
+      color: var(--danger);
+      margin: 0 0 6px 0;
+    }
+
+    .final-score-box {
+      text-align: center;
+      background: rgba(9, 13, 26, 0.72);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+
+    .final-score-num {
+      font-size: 2rem;
+      font-weight: 900;
+      color: #38bdf8;
+    }
+
+    .rank-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .rank-input {
+      flex: 1;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: #090d1a;
+      color: #fff;
+      font-size: 0.95rem;
+      outline: none;
+    }
+
+    .rank-input:focus {
+      border-color: var(--accent);
+    }
+
+    .rank-status {
+      font-size: 0.82rem;
+      min-height: 18px;
+      margin-bottom: 8px;
+      color: #fde047;
+      text-align: center;
+    }
+
+    .leaderboard {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      margin-top: 6px;
+    }
+
+    .rank-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(9, 13, 26, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 12px;
+      padding: 9px 13px;
+      font-weight: 700;
+    }
+
+    .rank-medal {
+      font-size: 1.1rem;
+      margin-right: 8px;
+    }
+
+    .rank-name {
+      color: #f8fafc;
+      word-break: break-all;
+    }
+
+    .rank-score {
+      color: #38bdf8;
+      font-weight: 900;
+      margin-left: 10px;
+      white-space: nowrap;
+    }
+
+    @media (orientation: landscape) and (max-height: 600px) {
+      .app-container {
+        padding: 5px;
+        gap: 5px;
+      }
+      .board-stage {
+        max-width: min(55vh, 330px);
+      }
+      .piece-slot {
+        height: 68px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- 시작 화면 -->
+    <section id="startScreen" class="screen active">
+      <div class="panel">
+        <h1 class="hero-title">블록 블라스트 팡팡!</h1>
+        <p class="hero-sub">빠르게 줄을 지우고 폭탄·번개 아이템으로 판을 싹쓸이해 봐!</p>
+
+        <div class="rule-box">
+          <div>• <strong>간단 조작:</strong> 블록을 손가락/마우스로 끌어서 원하는 칸에 떼면 <strong>바로</strong> 놓여요! (미리보기 없음)</div>
+          <div>• <strong>팡팡 아이템:</strong> <strong>💣 폭탄</strong>은 3×3 주변을, <strong>⚡ 번개</strong>는 가로·세로 한 줄씩 펑 터뜨려요!</div>
+          <div>• <strong>FEVER 콤보:</strong> 줄을 연속으로 지우면 <strong>FEVER</strong>가 켜지며 보너스 점수가 폭발해요!</div>
+        </div>
+
+        <button id="startBtn" class="btn btn-primary">바로 게임 시작!</button>
+      </div>
+
+      <div class="panel">
+        <div style="font-weight: 800; margin-bottom: 4px; font-size: 0.95rem;">실시간 TOP 3 랭킹</div>
+        <div id="startLeaderboard" class="leaderboard">
+          <div class="rank-item"><span class="rank-name">랭킹 불러오는 중...</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 플레이 화면 -->
+    <section id="playScreen" class="screen">
+      <div class="hud">
+        <div class="hud-card">
+          <div class="hud-label">점수</div>
+          <div id="scoreDisplay" class="hud-value">0</div>
+        </div>
+        <div class="hud-card">
+          <div class="hud-label">FEVER / 콤보</div>
+          <div id="comboDisplay" class="hud-value">0</div>
+        </div>
+        <div class="hud-card">
+          <div class="hud-label">최고 점수</div>
+          <div id="bestDisplay" class="hud-value">0</div>
+        </div>
+      </div>
+
+      <div class="controls-guide">
+        드래그 후 놓기 또는 칸 클릭 · 키보드: <strong>1·2·3</strong> 블록 / <strong>방향키</strong> 이동 / <strong>Space</strong> 배치
+      </div>
+
+      <div id="boardStage" class="board-stage">
+        <div id="boardGrid" class="board-grid"></div>
+      </div>
+
+      <div id="dock" class="dock"></div>
+    </section>
+
+    <!-- 게임 오버 화면 -->
+    <section id="gameOverScreen" class="screen">
+      <div class="panel">
+        <h2 class="gameover-title">GAME OVER</h2>
+        <div class="final-score-box">
+          <div class="hud-label">최종 점수</div>
+          <div id="finalScoreDisplay" class="final-score-num">0</div>
+        </div>
+
+        <div class="rank-form">
+          <input
+            id="nicknameInput"
+            class="rank-input"
+            type="text"
+            maxlength="6"
+            placeholder="닉네임 (2~6자, 한글/영문/숫자)"
+            autocomplete="off"
+          />
+          <button id="saveRankBtn" class="btn btn-primary" style="width: auto; padding: 11px 16px;">
+            기록 등록하기
+          </button>
+        </div>
+        <div id="rankStatus" class="rank-status"></div>
+
+        <div style="font-weight: 800; margin-top: 4px; font-size: 0.95rem;">실시간 TOP 3 랭킹</div>
+        <div id="gameOverLeaderboard" class="leaderboard"></div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px;">
+          <button id="restartBtn" class="btn btn-primary">다시 하기</button>
+          <button id="homeBtn" class="btn btn-secondary">시작 화면</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 드래그 중인 블록 (보드 칸과 같은 크기로 표시) -->
+  <div id="floatingPiece" class="floating-piece" style="display: none;"></div>
+
+  <script>
+    // =========================================================
+    // 1. Firebase 실시간 TOP 3 랭킹 설정 (고정 방 ID 유지)
+    // =========================================================
+    const FIREBASE_DB_URL = "https://top3-278a0-default-rtdb.firebaseio.com";
+    const GAME_ROOM_ID = "block_blast_k8m3p2";
+    const RANKING_ENDPOINT = `${FIREBASE_DB_URL}/${GAME_ROOM_ID}/top3.json`;
+
+    // =========================================================
+    // 2. 게임 상수 & 블록 모양 & 아이템 타입
+    // =========================================================
+    const BOARD_SIZE = 8;
+    const BLOCK_COLORS = [
+      "#38bdf8",
+      "#a855f7",
+      "#f43f5e",
+      "#22c55e",
+      "#f59e0b",
+      "#ec4899"
+    ];
+
+    // 아이템 종류: "none" (일반 블록), "bomb" (3x3 폭발), "bolt" (십자 라인 폭발)
+    const PIECE_SHAPES = [
+      [[1]],
+      [[1, 1]],
+      [[1], [1]],
+      [[1, 1, 1]],
+      [[1], [1], [1]],
+      [[1, 1], [1, 1]],
+      [[1, 1, 1], [0, 1, 0]],
+      [[1, 1], [1, 0]],
+      [[1, 1], [0, 1]],
+      [[1, 0], [1, 1]],
+      [[0, 1], [1, 1]]
+    ];
+
+    // =========================================================
+    // 3. 게임 상태 변수
+    // =========================================================
+    let board = [];
+    let currentPieces = [null, null, null];
+    let score = 0;
+    let combo = 0;
+    let bestScore = Number(localStorage.getItem("block_blast_best_score") || "0");
+
+    let selectedSlot = 0;
+    let cursorRow = 3;
+    let cursorCol = 3;
+    let dragState = null; // { slotIndex, piece, pointerId }
+    let isSavingRank = false;
+    let isAnimating = false;
+
+    // DOM 참조
+    const startScreen = document.getElementById("startScreen");
+    const playScreen = document.getElementById("playScreen");
+    const gameOverScreen = document.getElementById("gameOverScreen");
+
+    const startBtn = document.getElementById("startBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const homeBtn = document.getElementById("homeBtn");
+
+    const scoreDisplay = document.getElementById("scoreDisplay");
+    const comboDisplay = document.getElementById("comboDisplay");
+    const bestDisplay = document.getElementById("bestDisplay");
+    const finalScoreDisplay = document.getElementById("finalScoreDisplay");
+
+    const boardStage = document.getElementById("boardStage");
+    const boardGrid = document.getElementById("boardGrid");
+    const dockEl = document.getElementById("dock");
+    const floatingPieceEl = document.getElementById("floatingPiece");
+
+    const nicknameInput = document.getElementById("nicknameInput");
+    const saveRankBtn = document.getElementById("saveRankBtn");
+    const rankStatusEl = document.getElementById("rankStatus");
+    const startLeaderboardEl = document.getElementById("startLeaderboard");
+    const gameOverLeaderboardEl = document.getElementById("gameOverLeaderboard");
+
+    // =========================================================
+    // 4. 화면 전환, HUD, 팡팡 시각 효과
+    // =========================================================
+    function showScreen(screenName) {
+      startScreen.classList.remove("active");
+      playScreen.classList.remove("active");
+      gameOverScreen.classList.remove("active");
+
+      if (screenName === "start") {
+        startScreen.classList.add("active");
+        loadRanking(startLeaderboardEl);
+      } else if (screenName === "play") {
+        playScreen.classList.add("active");
+      } else if (screenName === "gameover") {
+        gameOverScreen.classList.add("active");
+        finalScoreDisplay.textContent = String(score);
+        rankStatusEl.textContent = "";
+        saveRankBtn.disabled = false;
+        loadRanking(gameOverLeaderboardEl);
+      }
+    }
+
+    function updateHUD() {
+      scoreDisplay.textContent = String(score);
+      const isFever = combo >= 2;
+      comboDisplay.textContent = isFever ? `FEVER ${combo}x` : `${combo}x`;
+      comboDisplay.classList.toggle("fever", isFever);
+      boardStage.classList.toggle("fever-border", isFever);
+      bestDisplay.textContent = String(bestScore);
+    }
+
+    function addScore(points) {
+      const multiplier = combo >= 2 ? 1.5 : 1;
+      const gained = Math.round(points * multiplier);
+      score += gained;
+      if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem("block_blast_best_score", String(bestScore));
+      }
+      updateHUD();
+      return gained;
+    }
+
+    function showScorePopup(text) {
+      const popup = document.createElement("div");
+      popup.className = "score-popup";
+      popup.textContent = text;
+      boardStage.appendChild(popup);
+      setTimeout(() => popup.remove(), 750);
+    }
+
+    function triggerBoardShake() {
+      boardStage.classList.remove("shake");
+      void boardStage.offsetWidth;
+      boardStage.classList.add("shake");
+    }
+
+    // 보드 위 특정 칸에서 색색의 파티클이 팡 터지는 효과
+    function spawnParticlesAtCell(row, col, color) {
+      const rect = boardStage.getBoundingClientRect();
+      const gridRect = boardGrid.getBoundingClientRect();
+      const cellSize = gridRect.width / BOARD_SIZE;
+
+      const centerX = (gridRect.left - rect.left) + (col + 0.5) * cellSize;
+      const centerY = (gridRect.top - rect.top) + (row + 0.5) * cellSize;
+
+      const count = 7;
+      for (let i = 0; i < count; i++) {
+        const p = document.createElement("div");
+        p.className = "particle";
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+        const dist = 24 + Math.random() * 28;
+        const dx = `${Math.cos(angle) * dist}px`;
+        const dy = `${Math.sin(angle) * dist}px`;
+
+        p.style.left = `${centerX}px`;
+        p.style.top = `${centerY}px`;
+        p.style.background = i % 2 === 0 ? color : "#fde047";
+        p.style.setProperty("--dx", dx);
+        p.style.setProperty("--dy", dy);
+
+        boardStage.appendChild(p);
+        setTimeout(() => p.remove(), 560);
+      }
+    }
+
+    // =========================================================
+    // 5. 보드 및 블록(아이템 포함) 생성
+    // =========================================================
+    function createEmptyBoard() {
+      return Array.from({ length: BOARD_SIZE }, () =>
+        Array.from({ length: BOARD_SIZE }, () => null)
+      );
+    }
+
+    function generateRandomPiece() {
+      const rawShape = PIECE_SHAPES[Math.floor(Math.random() * PIECE_SHAPES.length)];
+      const shape = rawShape.map(row => [...row]);
+      const color = BLOCK_COLORS[Math.floor(Math.random() * BLOCK_COLORS.length)];
+
+      // 약 24% 확률로 폭탄(bomb) 또는 번개(bolt) 아이템 블록 등장
+      const roll = Math.random();
+      let item = "none";
+      if (roll < 0.12) item = "bomb";
+      else if (roll < 0.24) item = "bolt";
+
+      return { shape, color, item, used: false };
+    }
+
+    function refillPiecesIfNeeded() {
+      const allUsed = currentPieces.every(p => !p || p.used);
+      if (allUsed) {
+        currentPieces = [
+          generateRandomPiece(),
+          generateRandomPiece(),
+          generateRandomPiece()
+        ];
+        selectedSlot = 0;
+      }
+    }
+
+    function canPlacePiece(shape, startRow, startCol) {
+      const rows = shape.length;
+      const cols = shape[0].length;
+
+      if (startRow < 0 || startCol < 0 || startRow + rows > BOARD_SIZE || startCol + cols > BOARD_SIZE) {
+        return false;
+      }
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (shape[r][c] === 1 && board[startRow + r][startCol + c] !== null) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+
+    function hasAnyValidMove() {
+      for (let i = 0; i < currentPieces.length; i++) {
+        const piece = currentPieces[i];
+        if (!piece || piece.used) continue;
+
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            if (canPlacePiece(piece.shape, r, c)) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    // =========================================================
+    // 6. 블록 배치, 아이템 폭발, 줄 클리어 처리
+    // =========================================================
+    function placePieceAt(slotIndex, startRow, startCol) {
+      if (isAnimating) return false;
+      const piece = currentPieces[slotIndex];
+      if (!piece || piece.used) return false;
+
+      if (!canPlacePiece(piece.shape, startRow, startCol)) {
+        triggerBoardShake();
+        return false;
+      }
+
+      piece.used = true;
+      let placedCells = 0;
+      const placedCoords = [];
+
+      for (let r = 0; r < piece.shape.length; r++) {
+        for (let c = 0; c < piece.shape[0].length; c++) {
+          if (piece.shape[r][c] === 1) {
+            const br = startRow + r;
+            const bc = startCol + c;
+            board[br][bc] = {
+              color: piece.color,
+              item: placedCells === 0 ? piece.item : "none"
+            };
+            placedCells++;
+            placedCoords.push({ r: br, c: bc });
+          }
+        }
+      }
+
+      addScore(placedCells * 15);
+
+      const blastSet = new Set();
+      let triggeredItemLabel = "";
+
+      // 아이템 효과 발동 (첫 번째 놓인 칸 기준)
+      const anchor = placedCoords[0];
+      if (anchor && piece.item === "bomb") {
+        triggeredItemLabel = "💣 팡! 3x3 폭탄";
+        for (let rr = anchor.r - 1; rr <= anchor.r + 1; rr++) {
+          for (let cc = anchor.c - 1; cc <= anchor.c + 1; cc++) {
+            if (rr >= 0 && rr < BOARD_SIZE && cc >= 0 && cc < BOARD_SIZE) {
+              blastSet.add(`${rr},${cc}`);
+            }
+          }
+        }
+      } else if (anchor && piece.item === "bolt") {
+        triggeredItemLabel = "⚡ 찌릿! 십자 번개";
+        for (let i = 0; i < BOARD_SIZE; i++) {
+          blastSet.add(`${anchor.r},${i}`);
+          blastSet.add(`${i},${anchor.c}`);
+        }
+      }
+
+      // 완성된 가로줄 / 세로줄 검사
+      let clearedLines = 0;
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        if (board[r].every(cell => cell !== null)) {
+          clearedLines++;
+          for (let c = 0; c < BOARD_SIZE; c++) blastSet.add(`${r},${c}`);
+        }
+      }
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        let full = true;
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          if (board[r][c] === null) {
+            full = false;
+            break;
+          }
+        }
+        if (full) {
+          clearedLines++;
+          for (let r = 0; r < BOARD_SIZE; r++) blastSet.add(`${r},${c}`);
+        }
+      }
+
+      const hadBlast = blastSet.size > 0;
+
+      if (hadBlast) {
+        isAnimating = true;
+        combo += 1;
+
+        const baseBonus = clearedLines * 120 + blastSet.size * 20 + (piece.item !== "none" ? 150 : 0);
+        const gained = addScore(baseBonus);
+
+        const popupText = triggeredItemLabel
+          ? `${triggeredItemLabel} +${gained}`
+          : combo >= 2
+            ? `🔥 FEVER +${gained}`
+            : `💥 +${gained}`;
+
+        showScorePopup(popupText);
+        triggerBoardShake();
+
+        blastSet.forEach(key => {
+          const [r, c] = key.split(",").map(Number);
+          const cellData = board[r][c];
+          spawnParticlesAtCell(r, c, cellData ? cellData.color : "#38bdf8");
+        });
+
+        renderBoard(blastSet);
+
+        setTimeout(() => {
+          blastSet.forEach(key => {
+            const [r, c] = key.split(",").map(Number);
+            board[r][c] = null;
+          });
+          isAnimating = false;
+          finishTurn();
+        }, 260);
+      } else {
+        combo = 0;
+        updateHUD();
+        finishTurn();
+      }
+
+      return true;
+    }
+
+    function finishTurn() {
+      refillPiecesIfNeeded();
+      renderBoard();
+      renderDock();
+
+      if (!hasAnyValidMove()) {
+        setTimeout(() => {
+          showScreen("gameover");
+        }, 260);
+      }
+    }
+
+    // =========================================================
+    // 7. 화면 렌더링 (미리보기 없음, 블록 크기 = 칸 크기)
+    // =========================================================
+    function getBoardCellSize() {
+      const rect = boardGrid.getBoundingClientRect();
+      return rect.width > 0 ? rect.width / BOARD_SIZE : 42;
+    }
+
+    function renderBoard(blastSet = new Set()) {
+      boardGrid.innerHTML = "";
+
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
+          const cellEl = document.createElement("div");
+          cellEl.className = "cell";
+
+          const cellData = board[r][c];
+          if (cellData) {
+            cellEl.classList.add("filled");
+            cellEl.style.background = cellData.color;
+            if (cellData.item === "bomb") cellEl.textContent = "💣";
+            else if (cellData.item === "bolt") cellEl.textContent = "⚡";
+          }
+
+          if (r === cursorRow && c === cursorCol && !dragState) {
+            cellEl.classList.add("cursor-focus");
+          }
+
+          if (blastSet.has(`${r},${c}`)) {
+            cellEl.classList.add("blast");
+          }
+
+          // 칸을 직접 클릭/터치하면 선택된 블록이 해당 칸에 바로 배치됨
+          cellEl.addEventListener("click", () => {
+            if (dragState || isAnimating) return;
+            cursorRow = r;
+            cursorCol = c;
+            const activePiece = currentPieces[selectedSlot];
+            if (activePiece && !activePiece.used) {
+              placePieceAt(selectedSlot, cursorRow, cursorCol);
+            } else {
+              renderBoard();
+            }
+          });
+
+          boardGrid.appendChild(cellEl);
+        }
+      }
+    }
+
+    function renderDock() {
+      dockEl.innerHTML = "";
+
+      currentPieces.forEach((piece, index) => {
+        const slotEl = document.createElement("div");
+        slotEl.className = "piece-slot";
+
+        if (!piece || piece.used) {
+          slotEl.classList.add("used");
+          dockEl.appendChild(slotEl);
+          return;
+        }
+
+        if (index === selectedSlot) {
+          slotEl.classList.add("selected");
+        }
+
+        const miniGrid = document.createElement("div");
+        miniGrid.className = "mini-grid";
+        miniGrid.style.gridTemplateColumns = `repeat(${piece.shape[0].length}, 14px)`;
+
+        let itemShown = false;
+        piece.shape.forEach(row => {
+          row.forEach(val => {
+            const mc = document.createElement("div");
+            mc.className = "mini-cell";
+            if (val === 1) {
+              mc.style.background = piece.color;
+              if (!itemShown && piece.item !== "none") {
+                mc.textContent = piece.item === "bomb" ? "💣" : "⚡";
+                itemShown = true;
+              }
+            }
+            miniGrid.appendChild(mc);
+          });
+        });
+
+        slotEl.appendChild(miniGrid);
+
+        slotEl.addEventListener("pointerdown", (e) => {
+          if (isAnimating) return;
+          selectedSlot = index;
+          renderDock();
+          renderBoard();
+
+          dragState = {
+            slotIndex: index,
+            piece: piece,
+            pointerId: e.pointerId
+          };
+          updateFloatingPiece(e.clientX, e.clientY);
+        });
+
+        dockEl.appendChild(slotEl);
+      });
+    }
+
+    // 드래그 중인 블록 크기를 보드 칸 크기와 똑같이 맞춤
+    function updateFloatingPiece(x, y) {
+      if (!dragState) {
+        floatingPieceEl.style.display = "none";
+        return;
+      }
+
+      const cellSize = Math.floor(getBoardCellSize());
+      const gap = 4;
+      const shape = dragState.piece.shape;
+      const cols = shape[0].length;
+
+      floatingPieceEl.style.display = "grid";
+      floatingPieceEl.style.left = `${x}px`;
+      floatingPieceEl.style.top = `${y}px`;
+      floatingPieceEl.style.gap = `${gap}px`;
+      floatingPieceEl.style.gridTemplateColumns = `repeat(${cols}, ${cellSize}px)`;
+      floatingPieceEl.innerHTML = "";
+
+      let itemShown = false;
+      shape.forEach(row => {
+        row.forEach(val => {
+          const fc = document.createElement("div");
+          fc.className = "floating-cell";
+          fc.style.width = `${cellSize}px`;
+          fc.style.height = `${cellSize}px`;
+          fc.style.fontSize = `${Math.max(14, Math.floor(cellSize * 0.55))}px`;
+
+          if (val === 1) {
+            fc.style.background = dragState.piece.color;
+            if (!itemShown && dragState.piece.item !== "none") {
+              fc.textContent = dragState.piece.item === "bomb" ? "💣" : "⚡";
+              itemShown = true;
+            }
+          } else {
+            fc.style.background = "transparent";
+            fc.style.boxShadow = "none";
+          }
+
+          floatingPieceEl.appendChild(fc);
+        });
+      });
+    }
+
+    // 손을 뗐을 때 현재 포인터 위치의 보드 칸에 바로 배치
+    function dropPieceAtPointer(clientX, clientY) {
+      const rect = boardGrid.getBoundingClientRect();
+      const cellSize = rect.width / BOARD_SIZE;
+
+      const shape = dragState.piece.shape;
+      const shapeRows = shape.length;
+      const shapeCols = shape[0].length;
+
+      const col = Math.floor((clientX - rect.left) / cellSize - (shapeCols - 1) / 2);
+      const row = Math.floor((clientY - rect.top) / cellSize - (shapeRows - 1) / 2);
+
+      if (
+        row >= 0 && row < BOARD_SIZE &&
+        col >= 0 && col < BOARD_SIZE
+      ) {
+        cursorRow = Math.min(BOARD_SIZE - 1, Math.max(0, row));
+        cursorCol = Math.min(BOARD_SIZE - 1, Math.max(0, col));
+        placePieceAt(dragState.slotIndex, row, col);
+      } else {
+        triggerBoardShake();
+        renderBoard();
+      }
+    }
+
+    window.addEventListener("pointermove", (e) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      updateFloatingPiece(e.clientX, e.clientY);
+    });
+
+    window.addEventListener("pointerup", (e) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      dropPieceAtPointer(e.clientX, e.clientY);
+      dragState = null;
+      updateFloatingPiece(0, 0);
+    });
+
+    // =========================================================
+    // 8. 키보드 조작
+    // =========================================================
+    window.addEventListener("keydown", (e) => {
+      if (!playScreen.classList.contains("active") || isAnimating) return;
+
+      if (["1", "2", "3"].includes(e.key)) {
+        const idx = Number(e.key) - 1;
+        if (currentPieces[idx] && !currentPieces[idx].used) {
+          selectedSlot = idx;
+          renderDock();
+          renderBoard();
+        }
+        return;
+      }
+
+      if (["ArrowUp", "w", "W"].includes(e.key)) {
+        e.preventDefault();
+        cursorRow = Math.max(0, cursorRow - 1);
+        renderBoard();
+      } else if (["ArrowDown", "s", "S"].includes(e.key)) {
+        e.preventDefault();
+        cursorRow = Math.min(BOARD_SIZE - 1, cursorRow + 1);
+        renderBoard();
+      } else if (["ArrowLeft", "a", "A"].includes(e.key)) {
+        e.preventDefault();
+        cursorCol = Math.max(0, cursorCol - 1);
+        renderBoard();
+      } else if (["ArrowRight", "d", "D"].includes(e.key)) {
+        e.preventDefault();
+        cursorCol = Math.min(BOARD_SIZE - 1, cursorCol + 1);
+        renderBoard();
+      } else if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        const activePiece = currentPieces[selectedSlot];
+        if (activePiece && !activePiece.used) {
+          placePieceAt(selectedSlot, cursorRow, cursorCol);
+        }
+      }
+    });
+
+    // =========================================================
+    // 9. Firebase Realtime Database TOP 3 랭킹 (GET -> 정렬 -> PUT)
+    // =========================================================
+    function sanitizeNickname(raw) {
+      const trimmed = String(raw || "").trim();
+      const matched = trimmed.match(/^[가-힣a-zA-Z0-9]{2,6}$/);
+      return matched ? matched[0] : null;
+    }
+
+    function normalizeTop3List(data) {
+      if (!Array.isArray(data)) return [];
+      return data
+        .filter(item => item && typeof item.name === "string" && typeof item.score === "number")
+        .map(item => ({
+          name: item.name.slice(0, 6),
+          score: Math.max(0, Math.floor(item.score))
+        }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3);
+    }
+
+    function renderLeaderboard(containerEl, list) {
+      containerEl.innerHTML = "";
+      const medals = ["🥇", "🥈", "🥉"];
+      const top3 = normalizeTop3List(list);
+
+      if (top3.length === 0) {
+        const emptyRow = document.createElement("div");
+        emptyRow.className = "rank-item";
+        const span = document.createElement("span");
+        span.className = "rank-name";
+        span.textContent = "아직 등록된 기록이 없어요. 첫 번째 1등이 되어 보세요!";
+        emptyRow.appendChild(span);
+        containerEl.appendChild(emptyRow);
+        return;
+      }
+
+      top3.forEach((entry, idx) => {
+        const rowEl = document.createElement("div");
+        rowEl.className = "rank-item";
+
+        const leftEl = document.createElement("span");
+        const medalSpan = document.createElement("span");
+        medalSpan.className = "rank-medal";
+        medalSpan.textContent = medals[idx] || `${idx + 1}.`;
+
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "rank-name";
+        nameSpan.textContent = entry.name;
+
+        leftEl.appendChild(medalSpan);
+        leftEl.appendChild(nameSpan);
+
+        const scoreSpan = document.createElement("span");
+        scoreSpan.className = "rank-score";
+        scoreSpan.textContent = `${entry.score.toLocaleString()}점`;
+
+        rowEl.appendChild(leftEl);
+        rowEl.appendChild(scoreSpan);
+        containerEl.appendChild(rowEl);
+      });
+    }
+
+    async function loadRanking(targetContainer = gameOverLeaderboardEl) {
+      try {
+        const res = await fetch(RANKING_ENDPOINT, { method: "GET" });
+        if (!res.ok) throw new Error("랭킹 조회 실패");
+        const data = await res.json();
+        renderLeaderboard(targetContainer, data);
+      } catch (err) {
+        targetContainer.innerHTML = "";
+        const errRow = document.createElement("div");
+        errRow.className = "rank-item";
+        const span = document.createElement("span");
+        span.className = "rank-name";
+        span.textContent = "랭킹을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.";
+        errRow.appendChild(span);
+        targetContainer.appendChild(errRow);
+      }
+    }
+
+    async function saveRanking() {
+      if (isSavingRank) return;
+
+      const cleanName = sanitizeNickname(nicknameInput.value);
+      if (!cleanName) {
+        rankStatusEl.textContent = "닉네임은 2~6자의 한글, 영문, 숫자만 사용할 수 있어요!";
+        nicknameInput.focus();
+        return;
+      }
+
+      isSavingRank = true;
+      saveRankBtn.disabled = true;
+      rankStatusEl.textContent = "기록을 저장하는 중...";
+
+      try {
+        const getRes = await fetch(RANKING_ENDPOINT, { method: "GET" });
+        if (!getRes.ok) throw new Error("기존 랭킹 불러오기 실패");
+        const existingData = await getRes.json();
+        const currentTop3 = normalizeTop3List(existingData);
+
+        const updatedTop3 = [...currentTop3, { name: cleanName, score: score }]
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 3);
+
+        const putRes = await fetch(RANKING_ENDPOINT, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(updatedTop3)
+        });
+        if (!putRes.ok) throw new Error("랭킹 저장 실패");
+
+        renderLeaderboard(gameOverLeaderboardEl, updatedTop3);
+        renderLeaderboard(startLeaderboardEl, updatedTop3);
+        rankStatusEl.textContent = "TOP 3 랭킹에 기록이 반영되었어요!";
+        nicknameInput.value = "";
+      } catch (err) {
+        rankStatusEl.textContent = "저장 중 오류가 발생했어요. 다시 시도해 주세요.";
+        saveRankBtn.disabled = false;
+      } finally {
+        isSavingRank = false;
+      }
+    }
+
+    // =========================================================
+    // 10. 게임 시작 및 이벤트 연결
+    // =========================================================
+    function startGame() {
+      board = createEmptyBoard();
+      score = 0;
+      combo = 0;
+      isAnimating = false;
+      selectedSlot = 0;
+      cursorRow = 3;
+      cursorCol = 3;
+      currentPieces = [
+        generateRandomPiece(),
+        generateRandomPiece(),
+        generateRandomPiece()
+      ];
+      updateHUD();
+      renderBoard();
+      renderDock();
+      showScreen("play");
+    }
+
+    startBtn.addEventListener("click", startGame);
+    restartBtn.addEventListener("click", startGame);
+    homeBtn.addEventListener("click", () => showScreen("start"));
+    saveRankBtn.addEventListener("click", saveRanking);
+
+    nicknameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        saveRanking();
+      }
+    });
+
+    updateHUD();
+    loadRanking(startLeaderboardEl);
+  </script>
+</body>
+</html>

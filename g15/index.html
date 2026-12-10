@@ -1,0 +1,1493 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>케이크 만들기</title>
+  <style>
+    /* 기본 여백과 폰트 설정 */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    :root {
+      --bg-pink: #ffe5ec;
+      --bg-cream: #fff8eb;
+      --primary: #ff4d79;
+      --primary-dark: #d92b5a;
+      --accent: #ff9f1c;
+      --text-dark: #3b232e;
+      --text-muted: #7a5867;
+      --card-bg: rgba(255, 255, 255, 0.94);
+      --danger: #e63946;
+      --success: #2a9d8f;
+    }
+
+    body {
+      margin: 0;
+      padding: 10px;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at top, #ffd6e0 0%, #fff3e0 60%, #ffe8d6 100%);
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      color: var(--text-dark);
+    }
+
+    /* 전체 게임 컨테이너 */
+    .game-wrapper {
+      width: 100%;
+      max-width: 560px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      position: relative;
+    }
+
+    /* 상단 HUD (점수, 남은 시간/목숨, 단계) */
+    .hud {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: var(--card-bg);
+      padding: 9px 12px;
+      border-radius: 18px;
+      box-shadow: 0 6px 16px rgba(217, 43, 90, 0.14);
+      border: 2px solid #ffc2d4;
+    }
+
+    .hud-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .hud-label {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-muted);
+    }
+
+    .hud-value {
+      font-size: 17px;
+      font-weight: 900;
+      color: var(--text-dark);
+      margin-top: 2px;
+    }
+
+    .hud-value.score {
+      color: var(--primary-dark);
+    }
+
+    .hud-value.danger {
+      color: var(--danger);
+      animation: pulseText 0.6s infinite alternate;
+    }
+
+    @keyframes pulseText {
+      from { transform: scale(1); }
+      to { transform: scale(1.07); }
+    }
+
+    /* 메인 주방 보드 */
+    .kitchen-board {
+      position: relative;
+      background: linear-gradient(180deg, #fff5f7 0%, #fff0db 100%);
+      border-radius: 24px;
+      padding: 12px;
+      border: 3px solid #ffffff;
+      box-shadow: 0 12px 28px rgba(74, 30, 48, 0.16);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow: hidden;
+    }
+
+    /* 화면 흔들림 & 반짝임 피드백 */
+    .shake {
+      animation: boardShake 0.32s ease-in-out;
+    }
+
+    @keyframes boardShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+
+    .flash-good {
+      animation: boardFlash 0.3s ease;
+    }
+
+    @keyframes boardFlash {
+      0% { box-shadow: 0 0 0 0 rgba(42, 157, 143, 0.7); }
+      100% { box-shadow: 0 12px 28px rgba(74, 30, 48, 0.16); }
+    }
+
+    /* 1구역: 손님 & 주문서 영역 */
+    .order-zone {
+      background: #ffffff;
+      border-radius: 18px;
+      padding: 10px 12px;
+      border: 2px solid #ffd6e4;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.04);
+    }
+
+    .customer-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 68px;
+    }
+
+    .customer-face {
+      font-size: 38px;
+      line-height: 1;
+      transition: transform 0.2s ease;
+    }
+
+    .customer-mood {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--primary-dark);
+      margin-top: 4px;
+    }
+
+    .order-ticket {
+      flex: 1;
+      background: #fff9ec;
+      border: 2px dashed #ffb703;
+      border-radius: 14px;
+      padding: 8px 10px;
+    }
+
+    .order-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #9c6615;
+      margin-bottom: 5px;
+    }
+
+    .order-recipe {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .recipe-step {
+      background: #ffffff;
+      border: 1.5px solid #ffd166;
+      padding: 4px 8px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .order-timer-bar {
+      width: 100%;
+      height: 6px;
+      background: #ffe8cc;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    .order-timer-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #2a9d8f, #ffb703, #e63946);
+      transition: width 0.1s linear;
+    }
+
+    /* 2구역: 베이킹 & 데코 작업대 3칸 */
+    .stations-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .station-card {
+      position: relative;
+      background: #ffffff;
+      border: 2.5px solid #ffc2d4;
+      border-radius: 18px;
+      padding: 10px 6px;
+      min-height: 158px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .station-card:active {
+      transform: scale(0.96);
+    }
+
+    .station-card.selected {
+      border-color: var(--primary);
+      background: #fff5f8;
+      box-shadow: 0 0 0 3px rgba(255, 77, 121, 0.2);
+    }
+
+    .station-card.perfect {
+      border-color: var(--success);
+      background: #f0fbf9;
+    }
+
+    .station-card.burnt {
+      border-color: var(--danger);
+      background: #fff0f1;
+    }
+
+    .station-top {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--text-muted);
+      padding: 0 4px;
+    }
+
+    .cake-visual {
+      position: relative;
+      width: 78px;
+      height: 74px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      margin: 2px 0;
+    }
+
+    .cake-base-emoji {
+      font-size: 42px;
+      line-height: 1;
+    }
+
+    .cake-cream-badge {
+      position: absolute;
+      top: 4px;
+      font-size: 20px;
+      filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.15));
+    }
+
+    .cake-toppings-row {
+      display: flex;
+      justify-content: center;
+      gap: 2px;
+      min-height: 20px;
+      font-size: 16px;
+      margin-top: -2px;
+    }
+
+    .bake-bar {
+      width: 88%;
+      height: 8px;
+      background: #f1e6ea;
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .bake-fill {
+      height: 100%;
+      width: 0%;
+      background: #ffb703;
+      transition: width 0.08s linear, background 0.15s ease;
+    }
+
+    .station-status {
+      font-size: 11px;
+      font-weight: 800;
+      text-align: center;
+      color: var(--text-dark);
+      min-height: 15px;
+    }
+
+    /* 3구역: 재료 선반 & 도구 버튼 */
+    .ingredients-panel {
+      background: rgba(255, 255, 255, 0.88);
+      border-radius: 18px;
+      padding: 10px;
+      border: 2px solid #ffd6e4;
+    }
+
+    .panel-tip {
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--primary-dark);
+      margin-bottom: 8px;
+    }
+
+    .ingredients-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .ing-btn {
+      background: #ffffff;
+      border: 2px solid #ffd6e4;
+      border-radius: 14px;
+      padding: 8px 4px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .ing-btn:active {
+      transform: scale(0.95);
+    }
+
+    .ing-btn.active-tool {
+      background: #ffe3ec;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(255, 77, 121, 0.25);
+    }
+
+    .ing-btn.trash-btn {
+      border-color: #ffc2cc;
+      background: #fff5f6;
+    }
+
+    .ing-btn.trash-btn.active-tool {
+      background: #ffe0e5;
+      border-color: var(--danger);
+    }
+
+    .ing-emoji {
+      font-size: 22px;
+      line-height: 1.1;
+    }
+
+    .ing-name {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-dark);
+    }
+
+    .ing-key {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    /* 점수 팝업 플로팅 텍스트 */
+    .floating-popup {
+      position: absolute;
+      left: 50%;
+      top: 46%;
+      transform: translate(-50%, -50%);
+      font-size: 20px;
+      font-weight: 900;
+      pointer-events: none;
+      text-shadow: 0 2px 0 #ffffff, 0 -2px 0 #ffffff, 2px 0 0 #ffffff, -2px 0 0 #ffffff;
+      animation: floatUp 0.85s ease-out forwards;
+      z-index: 8;
+      white-space: nowrap;
+    }
+
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, -20%) scale(0.9); }
+      30% { transform: translate(-50%, -60%) scale(1.08); }
+      100% { opacity: 0; transform: translate(-50%, -130%) scale(1); }
+    }
+
+    /* 화면 오버레이 (시작 / 게임 오버) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(45, 20, 32, 0.64);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      z-index: 20;
+      border-radius: 24px;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-height: 100%;
+      overflow-y: auto;
+      background: #ffffff;
+      border-radius: 22px;
+      padding: 20px 18px;
+      text-align: center;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.24);
+    }
+
+    .badge {
+      display: inline-block;
+      background: #ffe3ec;
+      color: var(--primary-dark);
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+
+    h1, h2 {
+      margin: 0 0 8px;
+      font-weight: 900;
+      color: var(--text-dark);
+    }
+
+    h1 {
+      font-size: 23px;
+    }
+
+    h2 {
+      font-size: 21px;
+    }
+
+    .desc {
+      margin: 0 0 12px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text-muted);
+    }
+
+    .how-to-list {
+      text-align: left;
+      background: #fff8fa;
+      border: 1.5px solid #ffd6e4;
+      border-radius: 14px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      font-size: 12px;
+      line-height: 1.6;
+      font-weight: 700;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 13px 16px;
+      border: none;
+      border-radius: 16px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(217, 43, 90, 0.3);
+    }
+
+    .btn-secondary {
+      background: #f3eff2;
+      color: var(--text-dark);
+      margin-top: 8px;
+    }
+
+    /* 게임 오버 랭킹 영역 */
+    .final-score-box {
+      background: #fff5f8;
+      border: 2px solid #ffd6e4;
+      border-radius: 14px;
+      padding: 9px;
+      margin-bottom: 12px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .final-score-num {
+      font-size: 23px;
+      font-weight: 900;
+      color: var(--primary-dark);
+    }
+
+    .ranking-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .nickname-input {
+      flex: 1;
+      min-width: 0;
+      padding: 10px 12px;
+      border-radius: 14px;
+      border: 2px solid #e6d6de;
+      font-size: 14px;
+      font-weight: 700;
+      outline: none;
+      color: var(--text-dark);
+    }
+
+    .nickname-input:focus {
+      border-color: var(--primary);
+    }
+
+    .btn-save {
+      padding: 10px 14px;
+      border: none;
+      border-radius: 14px;
+      background: var(--primary);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-save:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .status-msg {
+      font-size: 11.5px;
+      font-weight: 700;
+      min-height: 16px;
+      margin-bottom: 8px;
+      color: var(--primary-dark);
+    }
+
+    .ranking-box {
+      background: #fffaf0;
+      border: 1.5px solid #ffe4a3;
+      border-radius: 14px;
+      padding: 10px;
+      text-align: left;
+    }
+
+    .ranking-title {
+      font-size: 12.5px;
+      font-weight: 900;
+      margin-bottom: 6px;
+      text-align: center;
+      color: #8a5a00;
+    }
+
+    .ranking-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .ranking-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #ffffff;
+      padding: 7px 10px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .rank-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 170px;
+    }
+
+    .rank-score {
+      color: var(--primary-dark);
+      font-weight: 900;
+    }
+
+    @media (max-width: 400px) {
+      .station-card {
+        min-height: 146px;
+        padding: 8px 4px;
+      }
+      .cake-base-emoji {
+        font-size: 36px;
+      }
+      .ing-emoji {
+        font-size: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="game-wrapper">
+    <!-- 상단 HUD -->
+    <div class="hud">
+      <div class="hud-box">
+        <span class="hud-label">매출 점수</span>
+        <span id="hudScore" class="hud-value score">0</span>
+      </div>
+      <div class="hud-box">
+        <span class="hud-label">영업 시간 / 평판</span>
+        <span id="hudLifeTime" class="hud-value">75초 · ❤️❤️❤️</span>
+      </div>
+      <div class="hud-box">
+        <span class="hud-label">단계 (최대 8단계)</span>
+        <span id="hudStage" class="hud-value">1단계</span>
+      </div>
+    </div>
+
+    <!-- 메인 주방 화면 -->
+    <div id="kitchenBoard" class="kitchen-board">
+      <!-- 손님 주문서 구역 -->
+      <div class="order-zone">
+        <div class="customer-box">
+          <div id="customerFace" class="customer-face">👧</div>
+          <div id="customerMood" class="customer-mood">주문 대기!</div>
+        </div>
+        <div class="order-ticket">
+          <div class="order-header">
+            <span id="orderTitle">주문서 #1</span>
+            <span id="orderTimeText">남은 인내심 18초</span>
+          </div>
+          <div id="orderRecipe" class="order-recipe">
+            <span class="recipe-step">🥣 반죽 굽기</span>
+            <span class="recipe-step">🍦 생크림</span>
+            <span class="recipe-step">🍓 딸기</span>
+          </div>
+          <div class="order-timer-bar">
+            <div id="orderTimerFill" class="order-timer-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 베이킹 & 데코 작업대 3칸 -->
+      <div id="stationsGrid" class="stations-grid"></div>
+
+      <!-- 재료 선반 & 도구 버튼 -->
+      <div class="ingredients-panel">
+        <div id="panelTip" class="panel-tip">
+          재료를 고른 뒤 작업대를 터치하거나, 작업대 번호(Q/W/E)를 눌러 재료를 올려 봐!
+        </div>
+        <div id="ingredientsGrid" class="ingredients-grid"></div>
+      </div>
+
+      <!-- 시작 화면 오버레이 -->
+      <div id="startScreen" class="overlay">
+        <div class="modal-card">
+          <div class="badge">코우미의 타이쿤 아케이드</div>
+          <h1>🍰 케이크 만들기</h1>
+          <p class="desc">
+            손님 주문서대로 빵을 굽고 크림과 토핑을 올려 제시간에 서빙해 봐!<br />
+            단계가 올라갈수록 오븐 속도가 빨라지고 주문이 까다로워져!
+          </p>
+          <div class="how-to-list">
+            1️⃣ <b>🥣 반죽</b>을 작업대에 올려 오븐에 굽기 (초록색 <b>완벽 구움</b> 타이밍!)<br />
+            2️⃣ 구워진 빵에 <b>🍦 생크림</b>을 바르고 주문서대로 <b>토핑</b> 올리기<br />
+            3️⃣ 완성된 케이크를 한 번 더 터치(클릭)하면 <b>손님에게 서빙!</b><br />
+            ⚠️ 너무 오래 구워 탄 빵(🪨)이나 틀린 케이크는 <b>🗑️ 버리기</b>로 치워야 해!
+          </div>
+          <button id="startBtn" class="btn btn-primary" type="button">가게 오픈하기</button>
+        </div>
+      </div>
+
+      <!-- 게임 오버 화면 오버레이 -->
+      <div id="gameOverScreen" class="overlay hidden">
+        <div class="modal-card">
+          <div class="badge">영업 종료</div>
+          <h2>오늘의 케이크 가게 마감!</h2>
+          <div class="final-score-box">
+            최종 매출 점수: <span id="finalScoreText" class="final-score-num">0</span>점
+          </div>
+
+          <form id="rankingForm" class="ranking-form">
+            <input
+              id="nicknameInput"
+              class="nickname-input"
+              type="text"
+              minlength="2"
+              maxlength="6"
+              placeholder="닉네임 (2~6자)"
+              autocomplete="off"
+              required
+            />
+            <button id="saveRankBtn" class="btn-save" type="submit">기록 등록하기</button>
+          </form>
+          <div id="rankStatusMsg" class="status-msg"></div>
+
+          <div class="ranking-box">
+            <div class="ranking-title">🏆 실시간 TOP 3 랭킹</div>
+            <ul id="rankingList" class="ranking-list">
+              <li class="ranking-item"><span>랭킹을 불러오는 중...</span></li>
+            </ul>
+          </div>
+
+          <button id="restartBtn" class="btn btn-secondary" type="button">다시 영업하기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Firebase 실시간 TOP 3 랭킹 설정 (고정된 방 ID 사용)
+    // =========================================================================
+    const FIREBASE_DB_URL = "https://top3-278a0-default-rtdb.firebaseio.com";
+    // 다른 게임과 절대 섞이지 않도록 고정한 방 ID
+    const GAME_ROOM_ID = "cake_pop_9x4m2k";
+    const RANKING_ENDPOINT = `${FIREBASE_DB_URL}/${GAME_ROOM_ID}/top3.json`;
+
+    // =========================================================================
+    // 2. DOM 요소 참조
+    // =========================================================================
+    const kitchenBoard = document.getElementById("kitchenBoard");
+    const hudScore = document.getElementById("hudScore");
+    const hudLifeTime = document.getElementById("hudLifeTime");
+    const hudStage = document.getElementById("hudStage");
+
+    const customerFace = document.getElementById("customerFace");
+    const customerMood = document.getElementById("customerMood");
+    const orderTitle = document.getElementById("orderTitle");
+    const orderTimeText = document.getElementById("orderTimeText");
+    const orderRecipe = document.getElementById("orderRecipe");
+    const orderTimerFill = document.getElementById("orderTimerFill");
+
+    const stationsGrid = document.getElementById("stationsGrid");
+    const ingredientsGrid = document.getElementById("ingredientsGrid");
+    const panelTip = document.getElementById("panelTip");
+
+    const startScreen = document.getElementById("startScreen");
+    const gameOverScreen = document.getElementById("gameOverScreen");
+    const startBtn = document.getElementById("startBtn");
+    const restartBtn = document.getElementById("restartBtn");
+
+    const finalScoreText = document.getElementById("finalScoreText");
+    const rankingForm = document.getElementById("rankingForm");
+    const nicknameInput = document.getElementById("nicknameInput");
+    const saveRankBtn = document.getElementById("saveRankBtn");
+    const rankStatusMsg = document.getElementById("rankStatusMsg");
+    const rankingList = document.getElementById("rankingList");
+
+    // =========================================================================
+    // 3. 재료 및 게임 데이터 정의
+    // =========================================================================
+    const GAME_DURATION = 75; // 총 영업 시간 75초
+    const INITIAL_LIVES = 3;
+    const MAX_STAGE = 8;
+
+    const CUSTOMERS = ["👧", "👦", "👩", "🧑", "👵", "🐰", "🐻", "🐱"];
+
+    const TOOLS = [
+      { id: "batter", emoji: "🥣", name: "반죽", key: "1" },
+      { id: "cream", emoji: "🍦", name: "생크림", key: "2" },
+      { id: "strawberry", emoji: "🍓", name: "딸기", key: "3" },
+      { id: "cherry", emoji: "🍒", name: "체리", key: "4" },
+      { id: "choco", emoji: "🍫", name: "초코", key: "5" },
+      { id: "macaron", emoji: "🧁", name: "마카롱", key: "6" },
+      { id: "trash", emoji: "🗑️", name: "버리기", key: "7" }
+    ];
+
+    const TOPPING_POOL = [
+      { id: "strawberry", emoji: "🍓", name: "딸기" },
+      { id: "cherry", emoji: "🍒", name: "체리" },
+      { id: "choco", emoji: "🍫", name: "초코" },
+      { id: "macaron", emoji: "🧁", name: "마카롱" }
+    ];
+
+    let gameState = "START"; // "START" | "PLAYING" | "GAMEOVER"
+    let score = 0;
+    let lives = INITIAL_LIVES;
+    let timeLeft = GAME_DURATION;
+    let stage = 1;
+    let completedOrders = 0;
+
+    let selectedToolId = "batter"; // 현재 손에 든 재료/도구
+    let stations = []; // 3개의 작업대 상태
+    let currentOrder = null;
+
+    let animFrameId = null;
+    let lastTimestamp = 0;
+    let isSavingRank = false;
+    let hasSavedCurrentRun = false;
+
+    // =========================================================================
+    // 4. 작업대 & 주문서 초기화
+    // =========================================================================
+    function createEmptyStation(index) {
+      return {
+        index,
+        state: "EMPTY", // "EMPTY" | "BAKING" | "BAKED" | "BURNT"
+        bakeProgress: 0, // 0 ~ 100 (60~88 구간이 완벽 구움!)
+        hasCream: false,
+        toppings: []
+      };
+    }
+
+    function generateOrder() {
+      completedOrders += 1;
+      // 단계가 올라갈수록 주문 토핑 개수가 1개 -> 2개 -> 3개로 늘어남
+      let toppingCount = 1;
+      if (stage >= 3 && stage <= 5) toppingCount = Math.random() < 0.7 ? 2 : 1;
+      if (stage >= 6) toppingCount = Math.random() < 0.65 ? 3 : 2;
+
+      const toppings = [];
+      for (let i = 0; i < toppingCount; i++) {
+        const pick = TOPPING_POOL[Math.floor(Math.random() * TOPPING_POOL.length)];
+        toppings.push(pick);
+      }
+
+      // 단계가 높아질수록 손님 제한 시간(인내심)이 짧아짐
+      const maxTime = Math.max(8.5, 19 - (stage - 1) * 1.4);
+      const face = CUSTOMERS[Math.floor(Math.random() * CUSTOMERS.length)];
+
+      currentOrder = {
+        number: completedOrders,
+        face,
+        toppings,
+        maxTime,
+        timeLeft: maxTime
+      };
+
+      renderOrderUI();
+    }
+
+    function resetGame() {
+      score = 0;
+      lives = INITIAL_LIVES;
+      timeLeft = GAME_DURATION;
+      stage = 1;
+      completedOrders = 0;
+      selectedToolId = "batter";
+      hasSavedCurrentRun = false;
+
+      stations = [
+        createEmptyStation(0),
+        createEmptyStation(1),
+        createEmptyStation(2)
+      ];
+
+      rankStatusMsg.textContent = "";
+      saveRankBtn.disabled = false;
+      nicknameInput.disabled = false;
+
+      generateOrder();
+      renderToolsUI();
+      renderStationsUI();
+      updateHUD();
+    }
+
+    function startGame() {
+      resetGame();
+      gameState = "PLAYING";
+      startScreen.classList.add("hidden");
+      gameOverScreen.classList.add("hidden");
+
+      lastTimestamp = performance.now();
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      animFrameId = requestAnimationFrame(gameLoop);
+    }
+
+    async function triggerGameOver() {
+      gameState = "GAMEOVER";
+      if (animFrameId) {
+        cancelAnimationFrame(animFrameId);
+        animFrameId = null;
+      }
+
+      finalScoreText.textContent = score.toLocaleString();
+      gameOverScreen.classList.remove("hidden");
+      nicknameInput.focus();
+
+      await fetchAndRenderRanking();
+    }
+
+    // =========================================================================
+    // 5. 시각적 피드백 (팝업, 흔들림, 반짝임)
+    // =========================================================================
+    function showFloatingPopup(text, color) {
+      const el = document.createElement("div");
+      el.className = "floating-popup";
+      el.style.color = color;
+      el.textContent = text;
+      kitchenBoard.appendChild(el);
+      setTimeout(() => el.remove(), 880);
+    }
+
+    function triggerShake() {
+      kitchenBoard.classList.remove("shake");
+      void kitchenBoard.offsetWidth;
+      kitchenBoard.classList.add("shake");
+    }
+
+    function triggerGoodFlash() {
+      kitchenBoard.classList.remove("flash-good");
+      void kitchenBoard.offsetWidth;
+      kitchenBoard.classList.add("flash-good");
+    }
+
+    // =========================================================================
+    // 6. 플레이어 상호작용 로직 (슈의 라면가게 스타일 핵심!)
+    // =========================================================================
+    function selectTool(toolId) {
+      selectedToolId = toolId;
+      const tool = TOOLS.find((t) => t.id === toolId);
+      if (tool) {
+        panelTip.textContent = `선택된 도구: ${tool.emoji} ${tool.name} → 작업대(1~3번)를 눌러 적용해 봐!`;
+      }
+      renderToolsUI();
+    }
+
+    function handleStationClick(index) {
+      if (gameState !== "PLAYING") return;
+      const st = stations[index];
+
+      // 1) 버리기 도구 선택 시: 언제든 작업대 비우기
+      if (selectedToolId === "trash") {
+        if (st.state !== "EMPTY") {
+          stations[index] = createEmptyStation(index);
+          showFloatingPopup("🗑️ 싹 비웠어!", "#7a5867");
+          renderStationsUI();
+        }
+        return;
+      }
+
+      // 2) 빈 작업대에 반죽 붓기
+      if (st.state === "EMPTY") {
+        if (selectedToolId === "batter") {
+          st.state = "BAKING";
+          st.bakeProgress = 0;
+          showFloatingPopup("🔥 오븐 가동!", "#ff9f1c");
+          renderStationsUI();
+        } else {
+          showFloatingPopup("먼저 🥣 반죽을 부어야 해!", "#e63946");
+          triggerShake();
+        }
+        return;
+      }
+
+      // 3) 굽는 중인 작업대를 눌렀을 때: 익힘 정도에 따라 꺼내기!
+      if (st.state === "BAKING") {
+        if (st.bakeProgress < 55) {
+          showFloatingPopup("아직 반죽이 덜 익었어!", "#ff9f1c");
+        } else if (st.bakeProgress <= 88) {
+          // 완벽하게 구워진 타이밍!
+          st.state = "BAKED";
+          showFloatingPopup("✨ 노릇노릇 완벽 구움!", "#2a9d8f");
+          // 만약 생크림을 들고 있었다면 바로 발라주기 편의 기능
+          if (selectedToolId === "cream") {
+            st.hasCream = true;
+          }
+          renderStationsUI();
+        } else {
+          st.state = "BURNT";
+          showFloatingPopup("앗! 빵이 타버렸어! (🗑️ 버리기)", "#e63946");
+          triggerShake();
+          renderStationsUI();
+        }
+        return;
+      }
+
+      // 4) 탄 빵일 때
+      if (st.state === "BURNT") {
+        showFloatingPopup("탄 빵은 🗑️ 버리기로 치워야 해!", "#e63946");
+        triggerShake();
+        return;
+      }
+
+      // 5) 다 구워진 빵(BAKED)에서 크림 바르기 -> 토핑 올리기 -> 완성 서빙!
+      if (st.state === "BAKED") {
+        // 아직 생크림이 없는 경우
+        if (!st.hasCream) {
+          if (selectedToolId === "cream") {
+            st.hasCream = true;
+            showFloatingPopup("🍦 생크림 완성!", "#ff4d79");
+            renderStationsUI();
+          } else {
+            showFloatingPopup("먼저 🍦 생크림을 발라 줘!", "#e63946");
+            triggerShake();
+          }
+          return;
+        }
+
+        // 생크림이 발라진 상태 -> 주문서 토핑 개수만큼 토핑 올리기
+        const neededCount = currentOrder.toppings.length;
+        if (st.toppings.length < neededCount) {
+          const isToppingTool = TOPPING_POOL.some((t) => t.id === selectedToolId);
+          if (!isToppingTool) {
+            showFloatingPopup("주문서의 토핑을 올려 줘!", "#ff9f1c");
+            return;
+          }
+          const toppingObj = TOPPING_POOL.find((t) => t.id === selectedToolId);
+          st.toppings.push(toppingObj);
+          showFloatingPopup(`${toppingObj.emoji} 토핑 추가!`, "#ff4d79");
+          renderStationsUI();
+          return;
+        }
+
+        // 토핑까지 모두 올라간 상태 -> 한 번 더 클릭하면 손님에게 서빙!
+        serveCake(index);
+      }
+    }
+
+    function serveCake(index) {
+      const st = stations[index];
+      // 주문서 토핑과 정확히 일치하는지 검사 (순서 무관 조합 일치)
+      const orderIds = currentOrder.toppings.map((t) => t.id).sort();
+      const cakeIds = st.toppings.map((t) => t.id).sort();
+
+      const isMatch =
+        orderIds.length === cakeIds.length &&
+        orderIds.every((id, idx) => id === cakeIds[idx]);
+
+      stations[index] = createEmptyStation(index);
+      renderStationsUI();
+
+      if (isMatch) {
+        // 남은 인내심 보너스 + 단계 보너스 점수 계산
+        const timeBonus = Math.round((currentOrder.timeLeft / currentOrder.maxTime) * 120);
+        const stageBonus = stage * 45;
+        const earned = 200 + timeBonus + stageBonus;
+
+        score += earned;
+        customerFace.textContent = "😍";
+        customerMood.textContent = "최고야!!";
+        triggerGoodFlash();
+        showFloatingPopup(`🎂 서빙 성공! +${earned}점`, "#2a9d8f");
+        generateOrder();
+      } else {
+        lives -= 1;
+        customerFace.textContent = "😡";
+        customerMood.textContent = "주문과 달라!";
+        triggerShake();
+        showFloatingPopup("❌ 토핑이 달라! -1 평판", "#e63946");
+        if (lives <= 0) {
+          updateHUD();
+          triggerGameOver();
+          return;
+        }
+        generateOrder();
+      }
+
+      updateHUD();
+    }
+
+    // =========================================================================
+    // 7. 게임 루프 (시간 흐름 & 오븐 굽기 진행)
+    // =========================================================================
+    function gameLoop(timestamp) {
+      if (gameState !== "PLAYING") return;
+
+      const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+
+      update(dt);
+
+      if (gameState === "PLAYING") {
+        animFrameId = requestAnimationFrame(gameLoop);
+      }
+    }
+
+    function update(dt) {
+      // 전체 남은 시간 및 단계 계산 (9초마다 1단계 상승, 최대 8단계)
+      timeLeft -= dt;
+      const elapsed = GAME_DURATION - Math.max(0, timeLeft);
+      stage = Math.min(MAX_STAGE, Math.floor(elapsed / 9) + 1);
+
+      // 오븐 굽기 속도 (단계가 오를수록 훨씬 빠르게 익고 금방 타버림!)
+      const bakeSpeed = 16 + (stage - 1) * 3.4; // 초당 진행률(%)
+      let needStationRender = false;
+
+      for (let i = 0; i < stations.length; i++) {
+        const st = stations[i];
+        if (st.state === "BAKING") {
+          const prevZone = getBakeZone(st.bakeProgress);
+          st.bakeProgress += bakeSpeed * dt;
+
+          if (st.bakeProgress >= 100) {
+            st.bakeProgress = 100;
+            st.state = "BURNT";
+            showFloatingPopup(`🔥 ${i + 1}번 오븐 빵이 탔어!`, "#e63946");
+            triggerShake();
+            needStationRender = true;
+          } else {
+            const nextZone = getBakeZone(st.bakeProgress);
+            if (prevZone !== nextZone) {
+              needStationRender = true;
+            }
+          }
+        }
+      }
+
+      // 손님 주문서 인내심 감소
+      if (currentOrder) {
+        currentOrder.timeLeft -= dt;
+        if (currentOrder.timeLeft <= 0) {
+          lives -= 1;
+          customerFace.textContent = "😭";
+          customerMood.textContent = "너무 늦었어!";
+          triggerShake();
+          showFloatingPopup("⏰ 시간 초과! -1 평판", "#e63946");
+          if (lives <= 0) {
+            updateHUD();
+            triggerGameOver();
+            return;
+          }
+          generateOrder();
+        }
+      }
+
+      updateHUD();
+      updateBakeBarsOnly();
+      updateOrderTimerUI();
+
+      if (needStationRender) {
+        renderStationsUI();
+      }
+
+      if (timeLeft <= 0) {
+        triggerGameOver();
+      }
+    }
+
+    function getBakeZone(progress) {
+      if (progress < 55) return "RAW";
+      if (progress <= 88) return "PERFECT";
+      return "OVER";
+    }
+
+    // =========================================================================
+    // 8. UI 렌더링 함수들
+    // =========================================================================
+    function updateHUD() {
+      hudScore.textContent = score.toLocaleString();
+      const sec = Math.max(0, Math.ceil(timeLeft));
+      const hearts = "❤️".repeat(Math.max(0, lives)) + "🤍".repeat(Math.max(0, INITIAL_LIVES - lives));
+      hudLifeTime.textContent = `${sec}초 · ${hearts}`;
+      hudStage.textContent = `${stage}단계`;
+
+      if (sec <= 12 || lives <= 1) {
+        hudLifeTime.classList.add("danger");
+      } else {
+        hudLifeTime.classList.remove("danger");
+      }
+    }
+
+    function renderOrderUI() {
+      if (!currentOrder) return;
+      customerFace.textContent = currentOrder.face;
+      customerMood.textContent = `${stage}단계 손님`;
+      orderTitle.textContent = `주문서 #${currentOrder.number}`;
+
+      orderRecipe.innerHTML = "";
+      const baseSteps = [
+        { emoji: "🍰", name: "구운시트" },
+        { emoji: "🍦", name: "생크림" },
+        ...currentOrder.toppings
+      ];
+
+      baseSteps.forEach((step) => {
+        const span = document.createElement("span");
+        span.className = "recipe-step";
+        span.textContent = `${step.emoji} ${step.name}`;
+        orderRecipe.appendChild(span);
+      });
+
+      updateOrderTimerUI();
+    }
+
+    function updateOrderTimerUI() {
+      if (!currentOrder) return;
+      const ratio = Math.max(0, currentOrder.timeLeft / currentOrder.maxTime);
+      orderTimerFill.style.width = `${ratio * 100}%`;
+      orderTimeText.textContent = `남은 시간 ${Math.max(0, Math.ceil(currentOrder.timeLeft))}초`;
+    }
+
+    function renderToolsUI() {
+      ingredientsGrid.innerHTML = "";
+      TOOLS.forEach((tool) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ing-btn";
+        if (tool.id === "trash") btn.classList.add("trash-btn");
+        if (selectedToolId === tool.id) btn.classList.add("active-tool");
+
+        btn.innerHTML = `
+          <span class="ing-emoji">${tool.emoji}</span>
+          <span class="ing-name">${tool.name}</span>
+          <span class="ing-key">키 [${tool.key}]</span>
+        `;
+        btn.addEventListener("click", () => selectTool(tool.id));
+        ingredientsGrid.appendChild(btn);
+      });
+    }
+
+    function renderStationsUI() {
+      const stationKeys = ["Q", "W", "E"];
+      stationsGrid.innerHTML = "";
+
+      stations.forEach((st, idx) => {
+        const card = document.createElement("div");
+        card.className = "station-card";
+
+        let baseEmoji = "🍽️";
+        let statusText = "반죽을 부어줘";
+        let barColor = "#ffb703";
+
+        if (st.state === "BAKING") {
+          if (st.bakeProgress < 55) {
+            baseEmoji = "🥣";
+            statusText = "굽는 중...";
+            barColor = "#ffb703";
+          } else {
+            baseEmoji = "🍰";
+            statusText = "지금 터치! (완벽!)";
+            barColor = "#2a9d8f";
+            card.classList.add("perfect");
+          }
+        } else if (st.state === "BAKED") {
+          baseEmoji = "🍰";
+          const needed = currentOrder ? currentOrder.toppings.length : 1;
+          if (!st.hasCream) {
+            statusText = "🍦 생크림 바르기";
+          } else if (st.toppings.length < needed) {
+            statusText = `토핑 (${st.toppings.length}/${needed})`;
+          } else {
+            statusText = "✨ 터치해서 서빙!";
+            card.classList.add("perfect");
+          }
+        } else if (st.state === "BURNT") {
+          baseEmoji = "🪨";
+          statusText = "타버림! (🗑️ 버리기)";
+          barColor = "#e63946";
+          card.classList.add("burnt");
+        }
+
+        const toppingsHtml = st.toppings.map((t) => `<span>${t.emoji}</span>`).join("");
+
+        card.innerHTML = `
+          <div class="station-top">
+            <span>작업대 ${idx + 1}</span>
+            <span>[${stationKeys[idx]}]</span>
+          </div>
+          <div class="cake-visual">
+            ${st.hasCream ? `<div class="cake-cream-badge">🍦</div>` : ""}
+            <div class="cake-base-emoji">${baseEmoji}</div>
+            <div class="cake-toppings-row">${toppingsHtml}</div>
+          </div>
+          <div class="bake-bar">
+            <div id="bakeFill_${idx}" class="bake-fill" style="width:${st.state === "EMPTY" ? 0 : st.bakeProgress}%; background:${barColor};"></div>
+          </div>
+          <div class="station-status">${statusText}</div>
+        `;
+
+        card.addEventListener("click", () => handleStationClick(idx));
+        stationsGrid.appendChild(card);
+      });
+    }
+
+    function updateBakeBarsOnly() {
+      stations.forEach((st, idx) => {
+        const fill = document.getElementById(`bakeFill_${idx}`);
+        if (!fill) return;
+        if (st.state === "BAKING") {
+          fill.style.width = `${Math.min(100, st.bakeProgress)}%`;
+          if (st.bakeProgress >= 55 && st.bakeProgress <= 88) {
+            fill.style.background = "#2a9d8f";
+          } else if (st.bakeProgress > 88) {
+            fill.style.background = "#e63946";
+          }
+        }
+      });
+    }
+
+    // =========================================================================
+    // 9. 키보드 단축키 지원 (PC 플레이 편의)
+    // =========================================================================
+    window.addEventListener("keydown", (e) => {
+      if (gameState !== "PLAYING") return;
+      // 입력창 포커스 중에는 단축키 무시
+      if (document.activeElement === nicknameInput) return;
+
+      const key = e.key.toLowerCase();
+      if (key >= "1" && key <= "7") {
+        const idx = Number(key) - 1;
+        if (TOOLS[idx]) selectTool(TOOLS[idx].id);
+      } else if (key === "q") {
+        handleStationClick(0);
+      } else if (key === "w") {
+        handleStationClick(1);
+      } else if (key === "e") {
+        handleStationClick(2);
+      }
+    });
+
+    startBtn.addEventListener("click", startGame);
+    restartBtn.addEventListener("click", startGame);
+
+    // =========================================================================
+    // 10. Firebase Realtime Database REST API (실시간 TOP 3 랭킹)
+    // =========================================================================
+    const MEDALS = ["🥇", "🥈", "🥉"];
+
+    function validateNickname(rawName) {
+      const trimmed = rawName.trim();
+      const regex = /^[가-힣a-zA-Z0-9]{2,6}$/;
+      return regex.test(trimmed) ? trimmed : null;
+    }
+
+    async function getTop3FromServer() {
+      const res = await fetch(RANKING_ENDPOINT, { method: "GET" });
+      if (!res.ok) {
+        throw new Error("랭킹을 불러오지 못했어요.");
+      }
+      const data = await res.json();
+      if (!Array.isArray(data)) return [];
+
+      return data
+        .filter((entry) => entry && typeof entry.name === "string" && typeof entry.score === "number")
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3);
+    }
+
+    function renderRankingList(list) {
+      rankingList.innerHTML = "";
+
+      if (!list || list.length === 0) {
+        const emptyLi = document.createElement("li");
+        emptyLi.className = "ranking-item";
+        const span = document.createElement("span");
+        span.textContent = "아직 등록된 기록이 없어요. 첫 1등에 도전해 봐!";
+        emptyLi.appendChild(span);
+        rankingList.appendChild(emptyLi);
+        return;
+      }
+
+      list.slice(0, 3).forEach((entry, idx) => {
+        const li = document.createElement("li");
+        li.className = "ranking-item";
+
+        const leftSpan = document.createElement("span");
+        leftSpan.className = "rank-name";
+        // HTML 태그 실행 방지를 위해 textContent 사용
+        leftSpan.textContent = `${MEDALS[idx] || ""} ${idx + 1}등 · ${entry.name}`;
+
+        const rightSpan = document.createElement("span");
+        rightSpan.className = "rank-score";
+        rightSpan.textContent = `${Number(entry.score).toLocaleString()}점`;
+
+        li.appendChild(leftSpan);
+        li.appendChild(rightSpan);
+        rankingList.appendChild(li);
+      });
+    }
+
+    async function fetchAndRenderRanking() {
+      try {
+        const top3 = await getTop3FromServer();
+        renderRankingList(top3);
+      } catch (err) {
+        renderRankingList([]);
+        rankStatusMsg.textContent = "랭킹 조회 중 오류가 발생했어요.";
+      }
+    }
+
+    async function saveRanking(nickname, playerScore) {
+      const currentTop3 = await getTop3FromServer();
+      const merged = [
+        ...currentTop3,
+        {
+          name: nickname,
+          score: Number(playerScore),
+          updatedAt: new Date().toISOString()
+        }
+      ];
+
+      const nextTop3 = merged
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3);
+
+      const putRes = await fetch(RANKING_ENDPOINT, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(nextTop3)
+      });
+
+      if (!putRes.ok) {
+        throw new Error("점수 저장에 실패했어요.");
+      }
+
+      return nextTop3;
+    }
+
+    rankingForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      if (isSavingRank || hasSavedCurrentRun) return;
+
+      const validName = validateNickname(nicknameInput.value);
+      if (!validName) {
+        rankStatusMsg.textContent = "닉네임은 한글/영어/숫자 2~6글자로 입력해 줘!";
+        nicknameInput.focus();
+        return;
+      }
+
+      isSavingRank = true;
+      saveRankBtn.disabled = true;
+      saveRankBtn.textContent = "저장 중...";
+      rankStatusMsg.textContent = "TOP 3 랭킹에 기록을 반영하는 중이야...";
+
+      try {
+        const updatedTop3 = await saveRanking(validName, score);
+        hasSavedCurrentRun = true;
+        nicknameInput.disabled = true;
+        saveRankBtn.textContent = "등록 완료";
+        rankStatusMsg.textContent = "기록이 저장되었어! TOP 3를 확인해 봐!";
+        renderRankingList(updatedTop3);
+      } catch (err) {
+        saveRankBtn.disabled = false;
+        saveRankBtn.textContent = "기록 등록하기";
+        rankStatusMsg.textContent = "저장에 실패했어. 인터넷 연결을 확인하고 다시 눌러 줘!";
+      } finally {
+        isSavingRank = false;
+      }
+    });
+
+    // 초기 화면 렌더링
+    resetGame();
+  </script>
+</body>
+</html>

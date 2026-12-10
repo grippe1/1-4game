@@ -1,0 +1,1615 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>오락실 뿅망치 두더지 잡기!</title>
+  <style>
+    /* =========================================
+       1. 기본 스타일 및 오락실 분위기 테마
+       ========================================= */
+    :root {
+      --sky-top: #38a3a5;
+      --sky-bottom: #80ed99;
+      --cabinet-bg: #2b2d42;
+      --cabinet-border: #ffd166;
+      --accent: #ffd166;
+      --accent-dark: #f4a261;
+      --danger: #ef476f;
+      --fever: #ff9f1c;
+      --text-main: #ffffff;
+      --text-sub: #e0fbfc;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      background: radial-gradient(circle at top, #57cc99 0%, #22577a 100%);
+      color: var(--text-main);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 12px;
+      overflow-x: hidden;
+    }
+
+    /* 플레이 중에는 기본 마우스 커서를 숨기고 뿅망치 커서 표시 (PC 마우스 환경) */
+    body.playing-cursor,
+    body.playing-cursor * {
+      cursor: none !important;
+    }
+
+    /* =========================================
+       2. 뿅망치 커서 & 타격 애니메이션
+       ========================================= */
+    .hammer-cursor {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 68px;
+      height: 68px;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-25%, -65%) rotate(-28deg);
+      transform-origin: 75% 75%;
+      transition: transform 0.06s cubic-bezier(0.2, 1.4, 0.4, 1);
+      display: none;
+      filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.45));
+    }
+
+    .hammer-cursor.visible {
+      display: block;
+    }
+
+    .hammer-cursor.smash {
+      transform: translate(-25%, -55%) rotate(-95deg) scale(1.12);
+    }
+
+    /* 화면 흔들림 (폭탄 맞거나 피버 시작 시) */
+    @keyframes shake {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      20% { transform: translate(-9px, 5px) rotate(-1.6deg); }
+      40% { transform: translate(9px, -5px) rotate(1.6deg); }
+      60% { transform: translate(-7px, -3px) rotate(-1deg); }
+      80% { transform: translate(7px, 3px) rotate(1deg); }
+    }
+
+    .shake {
+      animation: shake 0.35s ease-in-out;
+    }
+
+    /* 화면 플래시 오버레이 */
+    .flash-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 50;
+      transition: opacity 0.14s ease-out;
+    }
+
+    .flash-overlay.hit-danger {
+      background: rgba(239, 71, 111, 0.42);
+      opacity: 1;
+    }
+
+    .flash-overlay.hit-gold {
+      background: rgba(255, 209, 102, 0.32);
+      opacity: 1;
+    }
+
+    /* =========================================
+       3. 게임기 프레임 & 상단 HUD
+       ========================================= */
+    .app-container {
+      width: 100%;
+      max-width: 550px;
+      background: var(--cabinet-bg);
+      border: 4px solid var(--cabinet-border);
+      border-radius: 26px;
+      padding: 16px;
+      box-shadow: 0 22px 55px rgba(0, 0, 0, 0.45), inset 0 0 24px rgba(0, 0, 0, 0.35);
+      position: relative;
+    }
+
+    .app-container.fever-mode {
+      border-color: #ff4d6d;
+      box-shadow: 0 0 32px rgba(255, 209, 102, 0.8), 0 22px 55px rgba(0, 0, 0, 0.45);
+    }
+
+    header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 12px;
+      position: relative;
+    }
+
+    .top-bar {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.3rem, 4.3vw, 1.85rem);
+      letter-spacing: -0.5px;
+      color: var(--accent);
+      text-shadow: 0 3px 0 #b5651d;
+      flex: 1;
+      text-align: center;
+    }
+
+    .sound-btn {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 6px 10px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .controls-hint {
+      margin-top: 6px;
+      font-size: 0.82rem;
+      color: var(--text-sub);
+      background: rgba(0, 0, 0, 0.3);
+      padding: 5px 12px;
+      border-radius: 999px;
+      text-align: center;
+    }
+
+    /* HUD 4칸 (점수, 콤보, 목숨, 시간) */
+    .hud {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+      margin-bottom: 12px;
+    }
+
+    .hud-box {
+      background: #1a1b29;
+      border: 2px solid rgba(255, 255, 255, 0.12);
+      border-radius: 14px;
+      padding: 7px 6px;
+      text-align: center;
+    }
+
+    .hud-label {
+      font-size: 0.72rem;
+      color: #a8dadc;
+      display: block;
+    }
+
+    .hud-value {
+      font-size: 1.12rem;
+      font-weight: 900;
+      margin-top: 2px;
+      display: block;
+    }
+
+    .combo-text {
+      color: #ffbe0b;
+    }
+
+    .lives-text {
+      color: #ff595e;
+      letter-spacing: 1px;
+    }
+
+    /* 피버 타임 배너 */
+    .fever-banner {
+      display: none;
+      text-align: center;
+      font-weight: 900;
+      font-size: 0.95rem;
+      padding: 6px;
+      margin-bottom: 10px;
+      border-radius: 12px;
+      background: linear-gradient(90deg, #ff595e, #ffca3a, #ff595e);
+      color: #1d1e2c;
+      animation: pulseBanner 0.5s infinite alternate;
+    }
+
+    .fever-banner.active {
+      display: block;
+    }
+
+    @keyframes pulseBanner {
+      from { transform: scale(0.98); }
+      to { transform: scale(1.02); }
+    }
+
+    /* =========================================
+       4. 화면 전환 (시작 / 플레이 / 게임오버)
+       ========================================= */
+    .screen {
+      display: none;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    .panel {
+      background: rgba(0, 0, 0, 0.28);
+      border-radius: 18px;
+      padding: 16px;
+      text-align: center;
+    }
+
+    .rule-list {
+      text-align: left;
+      margin: 12px auto;
+      padding-left: 20px;
+      max-width: 430px;
+      line-height: 1.65;
+      font-size: 0.92rem;
+      color: var(--text-sub);
+    }
+
+    .rule-list li strong {
+      color: #ffd166;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 14px;
+      padding: 12px 20px;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #ffd166 0%, #f4a261 100%);
+      color: #1d2d44;
+      width: 100%;
+      padding: 14px 20px;
+      font-size: 1.12rem;
+      box-shadow: 0 5px 0 #b5651d;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      width: 100%;
+      margin-top: 10px;
+    }
+
+    /* =========================================
+       5. 진짜 오락실 두더지 필드 & 입체 구멍
+       ========================================= */
+    .garden {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      background: linear-gradient(180deg, #52b788 0%, #40916c 55%, #2d6a4f 100%);
+      border: 4px solid #74c69d;
+      border-radius: 22px;
+      padding: 18px 14px 20px;
+      box-shadow: inset 0 8px 18px rgba(0, 0, 0, 0.3);
+      position: relative;
+    }
+
+    .garden.fever-bg {
+      background: linear-gradient(180deg, #ffb703 0%, #fb8500 100%);
+      border-color: #fff3b0;
+    }
+
+    /* 구멍 전체 컨테이너 */
+    .hole-slot {
+      position: relative;
+      aspect-ratio: 1 / 1.05;
+      min-height: 92px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    /* 키보드 단축키 뱃지 (1~9) */
+    .key-badge {
+      position: absolute;
+      top: 2px;
+      left: 4px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #ffffff;
+      background: rgba(0, 0, 0, 0.42);
+      padding: 2px 7px;
+      border-radius: 8px;
+      z-index: 12;
+      pointer-events: none;
+    }
+
+    /* 구멍 뒷부분 (어두운 땅속) */
+    .hole-back {
+      position: absolute;
+      bottom: 8px;
+      width: 88%;
+      height: 36%;
+      background: radial-gradient(ellipse at center, #140d07 0%, #2b1a0e 85%);
+      border-radius: 50%;
+      border: 3px solid #3d2514;
+      z-index: 1;
+      box-shadow: inset 0 6px 10px rgba(0, 0, 0, 0.9);
+    }
+
+    /* 두더지가 올라오고 내려가는 마스크 영역 */
+    .mole-mask {
+      position: absolute;
+      bottom: 14px;
+      width: 84%;
+      height: 82%;
+      overflow: hidden;
+      border-radius: 0 0 45% 45%;
+      z-index: 3;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }
+
+    /* 두더지 캐릭터 본체 */
+    .mole {
+      width: 78%;
+      height: 84%;
+      border-radius: 48% 48% 20% 20%;
+      position: relative;
+      transform: translateY(108%);
+      transition: transform 0.13s cubic-bezier(0.22, 1.25, 0.36, 1);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding-top: 12%;
+      box-shadow: inset -6px -4px 0 rgba(0, 0, 0, 0.18);
+    }
+
+    /* 구멍에서 쏙 올라온 상태 */
+    .hole-slot.up .mole {
+      transform: translateY(10%);
+    }
+
+    /* 일반 갈색 두더지 */
+    .mole.normal {
+      background: linear-gradient(180deg, #b07d4f 0%, #8a5a32 100%);
+      border: 2px solid #5c3a1e;
+    }
+
+    /* 황금 왕관 두더지 (+30점) */
+    .mole.gold {
+      background: linear-gradient(180deg, #fff3b0 0%, #ffb703 100%);
+      border: 2px solid #e85d04;
+      box-shadow: 0 0 18px rgba(255, 214, 10, 0.95), inset -6px -4px 0 rgba(217, 119, 6, 0.25);
+    }
+
+    /* 폭탄 두더지 (-1 목숨) */
+    .mole.bomb {
+      background: linear-gradient(180deg, #495057 0%, #212529 100%);
+      border: 2px solid #ff4d6d;
+    }
+
+    /* 헬멧 쓴 단단한 두더지 (2번 때려야 잡힘, +25점) */
+    .mole.helmet {
+      background: linear-gradient(180deg, #a98467 0%, #6c584c 100%);
+      border: 2px solid #3a5a40;
+    }
+
+    /* 두더지 얼굴 디테일 (귀, 눈, 코, 수염) */
+    .mole-ears {
+      position: absolute;
+      top: -5px;
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 8%;
+      pointer-events: none;
+    }
+
+    .ear {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: inherit;
+      border: 2px solid rgba(0, 0, 0, 0.35);
+    }
+
+    .mole-accessory {
+      position: absolute;
+      top: -12px;
+      font-size: 1.15rem;
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    .mole-eyes {
+      display: flex;
+      gap: 14px;
+      font-size: 0.9rem;
+      font-weight: 900;
+      color: #1b1b1b;
+      margin-top: 4px;
+      pointer-events: none;
+    }
+
+    .eye-dot {
+      width: 9px;
+      height: 11px;
+      background: #1a1a1a;
+      border-radius: 50%;
+      position: relative;
+      display: inline-block;
+    }
+
+    .eye-dot::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 3px;
+      height: 3px;
+      background: #ffffff;
+      border-radius: 50%;
+    }
+
+    /* 맞았을 때 핑글핑글 눈 (😵) */
+    .mole-eyes.dizzy {
+      gap: 8px;
+      font-size: 0.85rem;
+      color: #ffffff;
+      text-shadow: 0 1px 2px #000;
+    }
+
+    .mole-nose {
+      width: 16px;
+      height: 11px;
+      background: #ff758f;
+      border-radius: 50%;
+      margin-top: 3px;
+      border: 1.5px solid #a4133c;
+      position: relative;
+      pointer-events: none;
+    }
+
+    /* 앞니 */
+    .mole-teeth {
+      width: 10px;
+      height: 6px;
+      background: #ffffff;
+      border-radius: 0 0 3px 3px;
+      border: 1px solid #adb5bd;
+      margin-top: -1px;
+      pointer-events: none;
+    }
+
+    /* 폭탄 전용 아이콘 */
+    .bomb-icon {
+      font-size: 2rem;
+      margin-top: 2px;
+      pointer-events: none;
+    }
+
+    /* 구멍 앞쪽 흙더미 (두더지 하반신을 가려서 진짜 구멍에서 나오는 느낌!) */
+    .hole-front-mound {
+      position: absolute;
+      bottom: 4px;
+      width: 92%;
+      height: 22%;
+      background: linear-gradient(180deg, #6f4518 0%, #432818 100%);
+      border-radius: 50% 50% 42% 42%;
+      border-top: 3px solid #8b5e34;
+      z-index: 5;
+      pointer-events: none;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.45);
+    }
+
+    /* 뿅망치에 맞았을 때 찌그러지는 효과 */
+    .hole-slot.whacked .mole {
+      transform: translateY(22%) scaleX(1.16) scaleY(0.76);
+      filter: brightness(1.35);
+      transition: transform 0.06s ease;
+    }
+
+    /* 타격 순간 "팡!" 이펙트 */
+    .hit-spark {
+      position: absolute;
+      top: 18%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.5);
+      font-size: 1.55rem;
+      font-weight: 900;
+      z-index: 15;
+      pointer-events: none;
+      animation: sparkPop 0.35s ease-out forwards;
+    }
+
+    @keyframes sparkPop {
+      0% { opacity: 1; transform: translate(-50%, -50%) scale(0.5) rotate(-12deg); }
+      60% { opacity: 1; transform: translate(-50%, -60%) scale(1.25) rotate(8deg); }
+      100% { opacity: 0; transform: translate(-50%, -70%) scale(1.1) rotate(0deg); }
+    }
+
+    /* 점수 팝업 (+10, +30, 콤보 등) */
+    .popup-score {
+      position: absolute;
+      top: 8%;
+      left: 50%;
+      transform: translate(-50%, 0);
+      font-weight: 900;
+      font-size: 1.05rem;
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85);
+      pointer-events: none;
+      z-index: 20;
+      animation: floatUp 0.65s ease-out forwards;
+      white-space: nowrap;
+    }
+
+    @keyframes floatUp {
+      0% { opacity: 1; transform: translate(-50%, 0) scale(0.9); }
+      50% { opacity: 1; transform: translate(-50%, -18px) scale(1.12); }
+      100% { opacity: 0; transform: translate(-50%, -34px) scale(1); }
+    }
+
+    /* =========================================
+       6. 게임 오버 & 실시간 TOP 3 랭킹 UI
+       ========================================= */
+    .final-score-box {
+      font-size: 1.35rem;
+      font-weight: 900;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+
+    .rank-form {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .rank-input {
+      flex: 1;
+      min-width: 0;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font-size: 1rem;
+      outline: none;
+    }
+
+    .rank-input::placeholder {
+      color: rgba(255, 255, 255, 0.55);
+    }
+
+    .rank-input:focus {
+      border-color: var(--accent);
+    }
+
+    .status-msg {
+      min-height: 20px;
+      font-size: 0.85rem;
+      margin-bottom: 10px;
+      color: var(--accent);
+    }
+
+    .leaderboard-card {
+      margin-top: 12px;
+      background: rgba(0, 0, 0, 0.34);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 16px;
+      padding: 13px;
+      text-align: left;
+    }
+
+    .leaderboard-title {
+      margin: 0 0 9px 0;
+      font-size: 1rem;
+      text-align: center;
+      color: var(--accent);
+    }
+
+    .rank-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .rank-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.08);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 0.94rem;
+    }
+
+    .rank-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .rank-medal {
+      font-size: 1.15rem;
+      flex-shrink: 0;
+    }
+
+    .rank-name {
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .rank-score {
+      font-weight: 800;
+      color: var(--accent);
+      flex-shrink: 0;
+      margin-left: 10px;
+    }
+
+    /* 스마트폰 가로 모드 대응 */
+    @media (max-height: 640px) and (orientation: landscape) {
+      body {
+        align-items: flex-start;
+      }
+      .garden {
+        gap: 8px;
+        padding: 10px;
+      }
+      .hole-slot {
+        min-height: 70px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 화면 깜빡임용 오버레이 -->
+  <div id="flashOverlay" class="flash-overlay"></div>
+
+  <!-- 뿅망치 커서 (SVG) -->
+  <div id="hammerCursor" class="hammer-cursor" aria-hidden="true">
+    <svg viewBox="0 0 100 100" width="100%" height="100%">
+      <!-- 망치 손잡이 -->
+      <rect x="44" y="42" width="12" height="52" rx="6" fill="#f4a261" stroke="#5c3a1e" stroke-width="4" />
+      <!-- 빨간 뿅망치 머리 -->
+      <rect x="14" y="16" width="72" height="34" rx="12" fill="#ef476f" stroke="#7209b7" stroke-width="4" />
+      <!-- 뿅망치 노란 띠 장식 -->
+      <rect x="24" y="16" width="10" height="34" fill="#ffd166" />
+      <rect x="66" y="16" width="10" height="34" fill="#ffd166" />
+      <!-- 하이라이트 -->
+      <rect x="22" y="21" width="56" height="6" rx="3" fill="rgba(255,255,255,0.45)" />
+    </svg>
+  </div>
+
+  <div id="appContainer" class="app-container">
+    <header>
+      <div class="top-bar">
+        <div style="width: 64px;"></div>
+        <h1>🔨 오락실 뿅망치 두더지!</h1>
+        <button id="soundToggleBtn" type="button" class="sound-btn" aria-label="효과음 켜기/끄기">🔊 ON</button>
+      </div>
+      <div class="controls-hint">
+        터치/클릭 또는 키보드 <strong>1 ~ 9</strong>로 뿅망치 타격! (스페이스바 시작)
+      </div>
+    </header>
+
+    <!-- 상단 HUD: 점수, 콤보, 목숨, 시간 -->
+    <section class="hud" aria-label="게임 상태">
+      <div class="hud-box">
+        <span class="hud-label">점수</span>
+        <span id="scoreDisplay" class="hud-value">0</span>
+      </div>
+      <div class="hud-box">
+        <span class="hud-label">콤보</span>
+        <span id="comboDisplay" class="hud-value combo-text">0</span>
+      </div>
+      <div class="hud-box">
+        <span class="hud-label">목숨</span>
+        <span id="livesDisplay" class="hud-value lives-text">♥♥♥</span>
+      </div>
+      <div class="hud-box">
+        <span class="hud-label">남은 시간</span>
+        <span id="timeDisplay" class="hud-value">35초</span>
+      </div>
+    </section>
+
+    <div id="feverBanner" class="fever-banner">🔥 FEVER TIME! 두더지가 쏟아진다! (+2배 보너스) 🔥</div>
+
+    <!-- 1. 시작 화면 -->
+    <section id="startScreen" class="screen active">
+      <div class="panel">
+        <h2 style="margin-top: 0;">오락실 두더지 잡기 규칙</h2>
+        <ul class="rule-list">
+          <li><strong>일반 두더지 🐹:</strong> 뿅망치로 콕! <strong>+10점</strong></li>
+          <li><strong>안전모 두더지 ⛑️:</strong> 단단해서 <strong>2번</strong> 때려야 잡혀요! <strong>+25점</strong></li>
+          <li><strong>황금 왕관 두더지 👑:</strong> 빠르지만 잡으면 <strong>+30점</strong>!</li>
+          <li><strong>폭탄 💣:</strong> 때리면 <strong>목숨 -1</strong> & 콤보 초기화!</li>
+          <li><strong>5콤보 달성 시 🔥피버 타임:</strong> 5초 동안 두더지가 대량 등장해요!</li>
+        </ul>
+        <button id="startBtn" type="button" class="btn btn-primary">동전 넣고 게임 시작! 🪙</button>
+      </div>
+
+      <div class="leaderboard-card">
+        <h3 class="leaderboard-title">🏆 실시간 TOP 3 랭킹</h3>
+        <ul id="startRankList" class="rank-list">
+          <li class="rank-item"><span>랭킹 불러오는 중...</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 2. 플레이 화면 -->
+    <section id="playScreen" class="screen">
+      <div id="garden" class="garden" role="grid" aria-label="두더지 구멍 9개">
+        <!-- JS로 9개의 입체 구멍 생성 -->
+      </div>
+    </section>
+
+    <!-- 3. 게임 오버 화면 -->
+    <section id="gameOverScreen" class="screen">
+      <div class="panel">
+        <h2 style="margin-top: 0;">TIME OVER!</h2>
+        <div id="finalScoreText" class="final-score-box">최종 점수: 0점</div>
+
+        <form id="rankForm" class="rank-form">
+          <input
+            id="nicknameInput"
+            type="text"
+            class="rank-input"
+            maxlength="6"
+            placeholder="닉네임 (2~6자, 한/영/숫자)"
+            autocomplete="off"
+            required
+          />
+          <button id="saveRankBtn" type="submit" class="btn btn-primary" style="width: auto; padding: 11px 16px; font-size: 0.95rem;">
+            기록 등록하기
+          </button>
+        </form>
+        <div id="rankStatusMsg" class="status-msg"></div>
+
+        <button id="restartBtn" type="button" class="btn btn-secondary">다시 도전하기</button>
+      </div>
+
+      <div class="leaderboard-card">
+        <h3 class="leaderboard-title">🏆 실시간 TOP 3 랭킹</h3>
+        <ul id="gameOverRankList" class="rank-list">
+          <li class="rank-item"><span>랭킹 불러오는 중...</span></li>
+        </ul>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // =========================================================================
+    // [중요] 랭킹 방 ID 고정 상수
+    // 친구들과 게임 이름이 같아도 다른 랭킹을 쓰기 위해 고정된 문자열을 사용해요.
+    // 절대 Date.now()나 Math.random()으로 매번 새로 만들지 마세요!
+    // =========================================================================
+    const GAME_ROOM_ID = "mole_whack_k9m4x2";
+    const FIREBASE_DB_URL = "https://top3-278a0-default-rtdb.firebaseio.com";
+    const RANKING_ENDPOINT = `${FIREBASE_DB_URL}/${GAME_ROOM_ID}/top3.json`;
+
+    // 게임 기본 설정
+    const GAME_DURATION = 35;
+    const INITIAL_LIVES = 3;
+
+    // 상태 변수
+    let gameState = "START"; // "START" | "PLAYING" | "GAMEOVER"
+    let score = 0;
+    let combo = 0;
+    let lives = INITIAL_LIVES;
+    let timeLeft = GAME_DURATION;
+
+    let isFever = false;
+    let feverTimeoutId = null;
+
+    let spawnTimerId = null;
+    let countdownTimerId = null;
+    let isSavingRank = false;
+    let soundEnabled = true;
+
+    // DOM 요소
+    const appContainer = document.getElementById("appContainer");
+    const flashOverlay = document.getElementById("flashOverlay");
+    const hammerCursor = document.getElementById("hammerCursor");
+    const soundToggleBtn = document.getElementById("soundToggleBtn");
+
+    const scoreDisplay = document.getElementById("scoreDisplay");
+    const comboDisplay = document.getElementById("comboDisplay");
+    const livesDisplay = document.getElementById("livesDisplay");
+    const timeDisplay = document.getElementById("timeDisplay");
+    const feverBanner = document.getElementById("feverBanner");
+
+    const startScreen = document.getElementById("startScreen");
+    const playScreen = document.getElementById("playScreen");
+    const gameOverScreen = document.getElementById("gameOverScreen");
+
+    const gardenEl = document.getElementById("garden");
+    const startBtn = document.getElementById("startBtn");
+    const restartBtn = document.getElementById("restartBtn");
+
+    const finalScoreText = document.getElementById("finalScoreText");
+    const rankForm = document.getElementById("rankForm");
+    const nicknameInput = document.getElementById("nicknameInput");
+    const saveRankBtn = document.getElementById("saveRankBtn");
+    const rankStatusMsg = document.getElementById("rankStatusMsg");
+
+    const startRankList = document.getElementById("startRankList");
+    const gameOverRankList = document.getElementById("gameOverRankList");
+
+    let holeSlots = [];
+
+    // =========================================================================
+    // 1. 오락실 효과음 생성기 (Web Audio API - 외부 파일 없이 소리 재생)
+    // =========================================================================
+    let audioCtx = null;
+
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioCtx = new AudioContextClass();
+        }
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+    }
+
+    function playSound(type) {
+      if (!soundEnabled) return;
+      ensureAudioContext();
+      if (!audioCtx) return;
+
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      if (type === "swing") {
+        // 헛스윙 휘익 소리
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(280, now);
+        osc.frequency.exponentialRampToValueAtTime(110, now + 0.09);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      } else if (type === "bonk") {
+        // 뿅망치 타격음 ("뿅!")
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(160, now + 0.12);
+        gain.gain.setValueAtTime(0.28, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        osc.start(now);
+        osc.stop(now + 0.13);
+      } else if (type === "clink") {
+        // 안전모 팅! 소리
+        osc.type = "square";
+        osc.frequency.setValueAtTime(780, now);
+        osc.frequency.exponentialRampToValueAtTime(980, now + 0.08);
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.start(now);
+        osc.stop(now + 0.09);
+      } else if (type === "gold") {
+        // 황금 두더지 띠링~ 소리
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.setValueAtTime(990, now + 0.07);
+        gain.gain.setValueAtTime(0.24, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.start(now);
+        osc.stop(now + 0.22);
+      } else if (type === "bomb") {
+        // 폭탄 쾅! 소리
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(38, now + 0.32);
+        gain.gain.setValueAtTime(0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.33);
+        osc.start(now);
+        osc.stop(now + 0.33);
+      }
+    }
+
+    soundToggleBtn.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      soundToggleBtn.textContent = soundEnabled ? "🔊 ON" : "🔇 OFF";
+    });
+
+    // =========================================================================
+    // 2. 뿅망치 커서 움직임 & 내려치기 애니메이션
+    // =========================================================================
+    window.addEventListener("pointermove", (e) => {
+      if (e.pointerType === "mouse" && gameState === "PLAYING") {
+        hammerCursor.classList.add("visible");
+        hammerCursor.style.left = `${e.clientX}px`;
+        hammerCursor.style.top = `${e.clientY}px`;
+      } else if (e.pointerType !== "mouse") {
+        hammerCursor.classList.remove("visible");
+      }
+    });
+
+    function animateHammerSwing(clientX, clientY) {
+      if (typeof clientX === "number" && typeof clientY === "number") {
+        hammerCursor.style.left = `${clientX}px`;
+        hammerCursor.style.top = `${clientY}px`;
+      }
+      hammerCursor.classList.remove("smash");
+      void hammerCursor.offsetWidth;
+      hammerCursor.classList.add("smash");
+      setTimeout(() => {
+        hammerCursor.classList.remove("smash");
+      }, 110);
+    }
+
+    // 게임판 빈 곳을 클릭해도 뿅망치가 휘둘러짐
+    gardenEl.addEventListener("pointerdown", (e) => {
+      if (gameState !== "PLAYING") return;
+      animateHammerSwing(e.clientX, e.clientY);
+    });
+
+    // =========================================================================
+    // 3. 입체 3x3 두더지 구멍 생성
+    // =========================================================================
+    function createHoles() {
+      gardenEl.innerHTML = "";
+      holeSlots = [];
+
+      for (let i = 0; i < 9; i++) {
+        const slot = document.createElement("div");
+        slot.className = "hole-slot";
+        slot.dataset.index = String(i);
+
+        // 번호 뱃지 (1~9)
+        const badge = document.createElement("span");
+        badge.className = "key-badge";
+        badge.textContent = String(i + 1);
+
+        // 구멍 뒷부분
+        const holeBack = document.createElement("div");
+        holeBack.className = "hole-back";
+
+        // 두더지 마스크 + 본체
+        const mask = document.createElement("div");
+        mask.className = "mole-mask";
+
+        const mole = document.createElement("div");
+        mole.className = "mole normal";
+
+        const ears = document.createElement("div");
+        ears.className = "mole-ears";
+        ears.innerHTML = `<span class="ear"></span><span class="ear"></span>`;
+
+        const accessory = document.createElement("div");
+        accessory.className = "mole-accessory";
+
+        const eyes = document.createElement("div");
+        eyes.className = "mole-eyes";
+        eyes.innerHTML = `<span class="eye-dot"></span><span class="eye-dot"></span>`;
+
+        const nose = document.createElement("div");
+        nose.className = "mole-nose";
+
+        const teeth = document.createElement("div");
+        teeth.className = "mole-teeth";
+
+        const bombIcon = document.createElement("div");
+        bombIcon.className = "bomb-icon";
+        bombIcon.textContent = "💣";
+        bombIcon.style.display = "none";
+
+        mole.appendChild(ears);
+        mole.appendChild(accessory);
+        mole.appendChild(eyes);
+        mole.appendChild(nose);
+        mole.appendChild(teeth);
+        mole.appendChild(bombIcon);
+        mask.appendChild(mole);
+
+        // 앞쪽 흙더미
+        const frontMound = document.createElement("div");
+        frontMound.className = "hole-front-mound";
+
+        slot.appendChild(badge);
+        slot.appendChild(holeBack);
+        slot.appendChild(mask);
+        slot.appendChild(frontMound);
+
+        // 터치 및 클릭 판정
+        slot.addEventListener("pointerdown", (event) => {
+          event.preventDefault();
+          if (gameState !== "PLAYING") return;
+          animateHammerSwing(event.clientX, event.clientY);
+          handleWhack(i);
+        });
+
+        gardenEl.appendChild(slot);
+        holeSlots.push({
+          slotEl: slot,
+          moleEl: mole,
+          earsEl: ears,
+          accessoryEl: accessory,
+          eyesEl: eyes,
+          noseEl: nose,
+          teethEl: teeth,
+          bombIconEl: bombIcon,
+          isUp: false,
+          type: "normal", // "normal" | "helmet" | "gold" | "bomb"
+          hp: 1,
+          hideTimeout: null,
+          busy: false
+        });
+      }
+    }
+
+    // =========================================================================
+    // 4. 화면 전환 및 HUD 업데이트
+    // =========================================================================
+    function switchScreen(nextState) {
+      gameState = nextState;
+      startScreen.classList.toggle("active", nextState === "START");
+      playScreen.classList.toggle("active", nextState === "PLAYING");
+      gameOverScreen.classList.toggle("active", nextState === "GAMEOVER");
+
+      if (nextState === "PLAYING") {
+        document.body.classList.add("playing-cursor");
+      } else {
+        document.body.classList.remove("playing-cursor");
+        hammerCursor.classList.remove("visible");
+      }
+    }
+
+    function updateHUD() {
+      scoreDisplay.textContent = String(score);
+      comboDisplay.textContent = combo > 0 ? `${combo}🔥` : "0";
+      const safeLives = Math.max(0, lives);
+      livesDisplay.textContent = safeLives > 0 ? "♥".repeat(safeLives) : "💔";
+      timeDisplay.textContent = `${Math.max(0, timeLeft)}초`;
+    }
+
+    // =========================================================================
+    // 5. 타격 이펙트 (흔들림, 플래시, "팡!" 불꽃, 점수 팝업)
+    // =========================================================================
+    function triggerShake() {
+      appContainer.classList.remove("shake");
+      void appContainer.offsetWidth;
+      appContainer.classList.add("shake");
+      setTimeout(() => appContainer.classList.remove("shake"), 360);
+    }
+
+    function triggerFlash(type) {
+      flashOverlay.classList.remove("hit-danger", "hit-gold");
+      void flashOverlay.offsetWidth;
+      if (type === "danger") flashOverlay.classList.add("hit-danger");
+      if (type === "gold") flashOverlay.classList.add("hit-gold");
+      setTimeout(() => {
+        flashOverlay.classList.remove("hit-danger", "hit-gold");
+      }, 160);
+    }
+
+    function spawnHitSpark(slotObj, emojiText) {
+      const spark = document.createElement("div");
+      spark.className = "hit-spark";
+      spark.textContent = emojiText;
+      slotObj.slotEl.appendChild(spark);
+      setTimeout(() => spark.remove(), 360);
+    }
+
+    function spawnPopup(slotObj, text, color) {
+      const popup = document.createElement("div");
+      popup.className = "popup-score";
+      popup.textContent = text;
+      popup.style.color = color;
+      slotObj.slotEl.appendChild(popup);
+      setTimeout(() => popup.remove(), 650);
+    }
+
+    // =========================================================================
+    // 6. 피버 타임 & 게임 진행 로직
+    // =========================================================================
+    function startFeverTime() {
+      if (isFever) return;
+      isFever = true;
+      appContainer.classList.add("fever-mode");
+      gardenEl.classList.add("fever-bg");
+      feverBanner.classList.add("active");
+      triggerShake();
+      triggerFlash("gold");
+
+      if (feverTimeoutId) clearTimeout(feverTimeoutId);
+      feverTimeoutId = setTimeout(() => {
+        endFeverTime();
+      }, 5000);
+    }
+
+    function endFeverTime() {
+      isFever = false;
+      appContainer.classList.remove("fever-mode");
+      gardenEl.classList.remove("fever-bg");
+      feverBanner.classList.remove("active");
+      if (feverTimeoutId) {
+        clearTimeout(feverTimeoutId);
+        feverTimeoutId = null;
+      }
+    }
+
+    function startGame() {
+      ensureAudioContext();
+      clearTimers();
+      endFeverTime();
+      resetAllHoles();
+
+      score = 0;
+      combo = 0;
+      lives = INITIAL_LIVES;
+      timeLeft = GAME_DURATION;
+      isSavingRank = false;
+      saveRankBtn.disabled = false;
+      rankStatusMsg.textContent = "";
+
+      updateHUD();
+      switchScreen("PLAYING");
+
+      countdownTimerId = setInterval(() => {
+        if (gameState !== "PLAYING") return;
+        timeLeft -= 1;
+        updateHUD();
+
+        if (timeLeft <= 0) {
+          endGame();
+        }
+      }, 1000);
+
+      scheduleNextSpawn();
+    }
+
+    function clearTimers() {
+      if (spawnTimerId) {
+        clearTimeout(spawnTimerId);
+        spawnTimerId = null;
+      }
+      if (countdownTimerId) {
+        clearInterval(countdownTimerId);
+        countdownTimerId = null;
+      }
+      holeSlots.forEach((h) => {
+        if (h.hideTimeout) {
+          clearTimeout(h.hideTimeout);
+          h.hideTimeout = null;
+        }
+      });
+    }
+
+    function resetAllHoles() {
+      holeSlots.forEach((h) => {
+        h.isUp = false;
+        h.busy = false;
+        h.slotEl.classList.remove("up", "whacked");
+      });
+    }
+
+    function scheduleNextSpawn() {
+      if (gameState !== "PLAYING") return;
+
+      const elapsed = GAME_DURATION - timeLeft;
+      // 피버 타임에는 두더지가 훨씬 빠르게 등장!
+      const baseDelay = isFever
+        ? 230
+        : Math.max(360, 780 - elapsed * 11);
+      const jitter = isFever ? 90 : Math.floor(Math.random() * 200);
+
+      spawnTimerId = setTimeout(() => {
+        if (gameState !== "PLAYING") return;
+        popRandomMole();
+        if (isFever && Math.random() < 0.45) {
+          popRandomMole(); // 피버 타임엔 가끔 2마리 동시 등장!
+        }
+        scheduleNextSpawn();
+      }, baseDelay + jitter);
+    }
+
+    function setMoleAppearance(slotObj, type, dizzy = false) {
+      slotObj.moleEl.className = `mole ${type}`;
+      slotObj.accessoryEl.textContent = "";
+
+      if (type === "bomb") {
+        slotObj.earsEl.style.display = "none";
+        slotObj.eyesEl.style.display = "none";
+        slotObj.noseEl.style.display = "none";
+        slotObj.teethEl.style.display = "none";
+        slotObj.bombIconEl.style.display = "block";
+        return;
+      }
+
+      slotObj.earsEl.style.display = "flex";
+      slotObj.eyesEl.style.display = "flex";
+      slotObj.noseEl.style.display = "block";
+      slotObj.teethEl.style.display = "block";
+      slotObj.bombIconEl.style.display = "none";
+
+      if (type === "gold") {
+        slotObj.accessoryEl.textContent = "👑";
+      } else if (type === "helmet" && slotObj.hp > 1) {
+        slotObj.accessoryEl.textContent = "⛑️";
+      }
+
+      if (dizzy) {
+        slotObj.eyesEl.className = "mole-eyes dizzy";
+        slotObj.eyesEl.innerHTML = `<span>😵</span>`;
+      } else {
+        slotObj.eyesEl.className = "mole-eyes";
+        slotObj.eyesEl.innerHTML = `<span class="eye-dot"></span><span class="eye-dot"></span>`;
+      }
+    }
+
+    function popRandomMole() {
+      const available = holeSlots.filter((h) => !h.isUp);
+      if (available.length === 0) return;
+
+      const slotObj = available[Math.floor(Math.random() * available.length)];
+
+      // 피버 타임에는 폭탄이 안 나오고 보너스 두더지만 등장!
+      const roll = Math.random();
+      let type = "normal";
+      let hp = 1;
+
+      if (isFever) {
+        type = roll < 0.35 ? "gold" : "normal";
+      } else {
+        if (roll < 0.16) {
+          type = "gold";
+        } else if (roll < 0.34) {
+          type = "helmet";
+          hp = 2;
+        } else if (roll < 0.54) {
+          type = "bomb";
+        }
+      }
+
+      slotObj.type = type;
+      slotObj.hp = hp;
+      slotObj.isUp = true;
+      slotObj.busy = false;
+
+      setMoleAppearance(slotObj, type, false);
+      slotObj.slotEl.classList.remove("whacked");
+      slotObj.slotEl.classList.add("up");
+
+      // 황금 두더지는 조금 더 빨리 숨음
+      const speedBonus = type === "gold" ? 160 : 0;
+      const stayDuration = Math.max(
+        540,
+        1080 - (GAME_DURATION - timeLeft) * 11 - speedBonus
+      );
+
+      slotObj.hideTimeout = setTimeout(() => {
+        // 폭탄이 아닌 두더지를 놓치면 콤보 초기화
+        if (slotObj.isUp && !slotObj.busy && slotObj.type !== "bomb") {
+          combo = 0;
+          updateHUD();
+        }
+        hideMole(slotObj);
+      }, stayDuration);
+    }
+
+    function hideMole(slotObj) {
+      if (slotObj.hideTimeout) {
+        clearTimeout(slotObj.hideTimeout);
+        slotObj.hideTimeout = null;
+      }
+      slotObj.isUp = false;
+      slotObj.slotEl.classList.remove("up");
+    }
+
+    function handleWhack(index) {
+      if (gameState !== "PLAYING") return;
+      const slotObj = holeSlots[index];
+
+      // 구멍에 두더지가 없거나 이미 처리 중이면 헛스윙
+      if (!slotObj || !slotObj.isUp || slotObj.busy) {
+        playSound("swing");
+        return;
+      }
+
+      // 1. 폭탄 타격
+      if (slotObj.type === "bomb") {
+        slotObj.busy = true;
+        playSound("bomb");
+        lives -= 1;
+        combo = 0;
+        endFeverTime();
+        updateHUD();
+
+        triggerShake();
+        triggerFlash("danger");
+        spawnHitSpark(slotObj, "💥 쾅!");
+        spawnPopup(slotObj, "-1 ♥", "#ff4d6d");
+
+        if (lives <= 0) {
+          endGame();
+          return;
+        }
+
+        setTimeout(() => hideMole(slotObj), 130);
+        return;
+      }
+
+      // 2. 안전모 두더지 첫 번째 타격 (헬멧 벗겨짐!)
+      if (slotObj.type === "helmet" && slotObj.hp > 1) {
+        slotObj.hp -= 1;
+        playSound("clink");
+        spawnHitSpark(slotObj, "🛡️ 팅!");
+        spawnPopup(slotObj, "한 번 더!", "#a8dadc");
+        setMoleAppearance(slotObj, "helmet", false);
+
+        slotObj.slotEl.classList.add("whacked");
+        setTimeout(() => slotObj.slotEl.classList.remove("whacked"), 90);
+        return;
+      }
+
+      // 3. 두더지 잡기 성공!
+      slotObj.busy = true;
+      slotObj.slotEl.classList.add("whacked");
+      setMoleAppearance(slotObj, slotObj.type, true); // 눈 핑글핑글!
+
+      combo += 1;
+      if (combo >= 5 && !isFever) {
+        startFeverTime();
+      }
+
+      const basePoints =
+        slotObj.type === "gold" ? 30 : slotObj.type === "helmet" ? 25 : 10;
+      const comboBonus = Math.min(20, Math.floor(combo / 3) * 5);
+      const feverMultiplier = isFever ? 2 : 1;
+      const gained = (basePoints + comboBonus) * feverMultiplier;
+
+      score += gained;
+      updateHUD();
+
+      if (slotObj.type === "gold") {
+        playSound("gold");
+        triggerFlash("gold");
+        spawnHitSpark(slotObj, "✨ 팡!");
+        spawnPopup(slotObj, `+${gained} 👑`, "#fff3b0");
+      } else {
+        playSound("bonk");
+        spawnHitSpark(slotObj, "💥 퍽!");
+        const label = combo >= 3 ? `+${gained} (${combo}콤보!)` : `+${gained}`;
+        spawnPopup(slotObj, label, "#ffd166");
+      }
+
+      setTimeout(() => {
+        slotObj.slotEl.classList.remove("whacked");
+        hideMole(slotObj);
+      }, 150);
+    }
+
+    function endGame() {
+      if (gameState === "GAMEOVER") return;
+      clearTimers();
+      endFeverTime();
+      resetAllHoles();
+
+      finalScoreText.textContent = `최종 점수: ${score}점`;
+      switchScreen("GAMEOVER");
+      fetchTop3Ranking();
+    }
+
+    // =========================================================================
+    // 7. Firebase Realtime Database REST API 실시간 TOP 3 랭킹
+    // =========================================================================
+    function renderTop3(list) {
+      const medals = ["🥇", "🥈", "🥉"];
+      const targets = [startRankList, gameOverRankList];
+
+      targets.forEach((ul) => {
+        ul.innerHTML = "";
+
+        if (!Array.isArray(list) || list.length === 0) {
+          const emptyLi = document.createElement("li");
+          emptyLi.className = "rank-item";
+          const span = document.createElement("span");
+          span.textContent = "아직 등록된 기록이 없어요. 첫 1등에 도전해 보세요!";
+          emptyLi.appendChild(span);
+          ul.appendChild(emptyLi);
+          return;
+        }
+
+        list.slice(0, 3).forEach((entry, idx) => {
+          const li = document.createElement("li");
+          li.className = "rank-item";
+
+          const left = document.createElement("div");
+          left.className = "rank-left";
+
+          const medal = document.createElement("span");
+          medal.className = "rank-medal";
+          medal.textContent = medals[idx] || "🏅";
+
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "rank-name";
+          // textContent로 HTML 태그 실행 원천 차단
+          nameSpan.textContent = String(entry.nickname || "익명");
+
+          const scoreSpan = document.createElement("span");
+          scoreSpan.className = "rank-score";
+          scoreSpan.textContent = `${Number(entry.score) || 0}점`;
+
+          left.appendChild(medal);
+          left.appendChild(nameSpan);
+          li.appendChild(left);
+          li.appendChild(scoreSpan);
+          ul.appendChild(li);
+        });
+      });
+    }
+
+    async function fetchTop3Ranking() {
+      try {
+        const res = await fetch(RANKING_ENDPOINT, { cache: "no-store" });
+        if (!res.ok) throw new Error("랭킹 조회 실패");
+        const data = await res.json();
+
+        const normalized = Array.isArray(data)
+          ? data
+              .filter((item) => item && typeof item.nickname === "string")
+              .map((item) => ({
+                nickname: item.nickname.trim().slice(0, 6),
+                score: Number(item.score) || 0
+              }))
+              .sort((a, b) => b.score - a.score)
+              .slice(0, 3)
+          : [];
+
+        renderTop3(normalized);
+      } catch (err) {
+        const targets = [startRankList, gameOverRankList];
+        targets.forEach((ul) => {
+          ul.innerHTML = "";
+          const li = document.createElement("li");
+          li.className = "rank-item";
+          const span = document.createElement("span");
+          span.textContent = "랭킹을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.";
+          li.appendChild(span);
+          ul.appendChild(li);
+        });
+      }
+    }
+
+    async function saveRanking(nickname, playerScore) {
+      if (isSavingRank) return;
+      isSavingRank = true;
+      saveRankBtn.disabled = true;
+      rankStatusMsg.textContent = "랭킹 서버에 기록을 저장하는 중...";
+
+      try {
+        const getRes = await fetch(RANKING_ENDPOINT, { cache: "no-store" });
+        if (!getRes.ok) throw new Error("기존 랭킹 불러오기 실패");
+        const existingData = await getRes.json();
+
+        const currentTop3 = Array.isArray(existingData)
+          ? existingData
+              .filter((item) => item && typeof item.nickname === "string")
+              .map((item) => ({
+                nickname: item.nickname.trim().slice(0, 6),
+                score: Number(item.score) || 0
+              }))
+          : [];
+
+        const updatedTop3 = [
+          ...currentTop3,
+          { nickname: nickname, score: Number(playerScore) || 0 }
+        ]
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 3);
+
+        const putRes = await fetch(RANKING_ENDPOINT, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(updatedTop3)
+        });
+
+        if (!putRes.ok) throw new Error("랭킹 저장 실패");
+
+        renderTop3(updatedTop3);
+        rankStatusMsg.textContent = "기록이 등록되었어요! TOP 3를 확인해 보세요.";
+      } catch (err) {
+        rankStatusMsg.textContent = "저장에 실패했어요. 잠시 후 다시 시도해 주세요.";
+        saveRankBtn.disabled = false;
+      } finally {
+        isSavingRank = false;
+      }
+    }
+
+    // =========================================================================
+    // 8. 버튼, 폼, 키보드 조작 연결
+    // =========================================================================
+    startBtn.addEventListener("click", startGame);
+    restartBtn.addEventListener("click", startGame);
+
+    rankForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (isSavingRank) return;
+
+      const rawNick = nicknameInput.value.trim();
+      const nickRegex = /^[가-힣ㄱ-ㅎㅏ-ㅣa-zA-Z0-9]{2,6}$/;
+
+      if (!nickRegex.test(rawNick)) {
+        rankStatusMsg.textContent = "닉네임은 한글, 영어, 숫자 2~6글자로 입력해 주세요!";
+        nicknameInput.focus();
+        return;
+      }
+
+      saveRanking(rawNick, score);
+    });
+
+    window.addEventListener("keydown", (event) => {
+      if (document.activeElement === nicknameInput) return;
+
+      if (event.code === "Space") {
+        if (gameState === "START" || gameState === "GAMEOVER") {
+          event.preventDefault();
+          startGame();
+        }
+        return;
+      }
+
+      if (gameState === "PLAYING") {
+        let holeIndex = -1;
+        if (event.key >= "1" && event.key <= "9") {
+          holeIndex = Number(event.key) - 1;
+        } else if (event.code && event.code.startsWith("Numpad")) {
+          const num = Number(event.code.replace("Numpad", ""));
+          if (num >= 1 && num <= 9) holeIndex = num - 1;
+        }
+
+        if (holeIndex >= 0 && holeIndex < 9) {
+          event.preventDefault();
+          // 키보드로 누를 때도 해당 구멍 위치로 뿅망치가 날아가 내려침!
+          const rect = holeSlots[holeIndex].slotEl.getBoundingClientRect();
+          animateHammerSwing(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          handleWhack(holeIndex);
+        }
+      }
+    });
+
+    // 초기화 실행
+    createHoles();
+    updateHUD();
+    fetchTop3Ranking();
+  </script>
+</body>
+</html>

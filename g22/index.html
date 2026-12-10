@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>냥냥 벽점프 - 위로 위로!</title>
+<style>
+  /* ===== 기본 화면 설정 ===== */
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: #1d1b3a; font-family: "Jua", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  /* 게임 상자: 화면 크기에 맞춰 세로 3 : 5 비율로 자동 조절 */
+  #box { position: relative; width: min(100vw, 60vh); height: min(166.6vw, 100vh); touch-action: none; user-select: none; }
+  canvas { width: 100%; height: 100%; display: block; background: #2b2a5c; touch-action: none; }
+  /* 시작 / 게임오버 화면 */
+  .screen { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+            gap: 1em; padding: 1em; text-align: center; color: #fff; background: rgba(20,18,50,.88); }
+  .screen.show { display: flex; }
+  h1 { font-size: 2.4em; color: #ffc861; line-height: 1.1; }
+  h2 { font-size: 2em; color: #ff7a8a; }
+  p { font-size: .9em; line-height: 1.5; color: #d9d6ff; }
+  button, input { font: inherit; font-size: 1em; border-radius: .8em; border: none; padding: .6em 1.2em; }
+  button { background: #ffc861; color: #3a2a00; cursor: pointer; font-weight: bold; box-shadow: 0 .2em 0 #b8862a; }
+  button:active { transform: translateY(.15em); box-shadow: none; }
+  button:disabled { opacity: .5; }
+  input { background: #fff; color: #222; width: 8em; text-align: center; }
+  .rank { background: rgba(255,255,255,.1); border-radius: .8em; padding: .6em 1em; min-width: 14em; text-align: left; }
+  .rank div { padding: .15em 0; }
+  .msg { min-height: 1.3em; color: #9ff0b5; font-size: .85em; }
+</style>
+</head>
+<body>
+<div id="box">
+  <canvas id="cv" width="360" height="600"></canvas>
+
+  <!-- 시작 화면 -->
+  <div class="screen show" id="startScreen">
+    <h1>🐱 냥냥 벽점프</h1>
+    <p>스페이스바(또는 화면 터치)로 점프!<br>
+       왼쪽 벽에서는 <b>오른쪽으로만</b>, 오른쪽 벽에서는 <b>왼쪽으로만</b> 날아가요.<br>
+       공중에서 최대 <b>3단 점프</b>까지 가능! (1단은 낮게, 2·3단은 높게)<br>
+       벽에 닿으면 <b>0.5초만 붙어 있다가</b> 쭉 미끄러져요.<br>
+       5m부터 장애물이 나와요. 레이저는 ❗가 깜빡이면 곧 발사!<br>
+       <b>목숨은 1개, 부활 없음!</b><br>
+       (처음 바닥에서만 마우스/← → 로 방향을 정해요)</p>
+    <div class="rank" id="startRank">랭킹 불러오는 중...</div>
+    <button id="startBtn">게임 시작!</button>
+  </div>
+
+  <!-- 게임오버 화면 -->
+  <div class="screen" id="overScreen">
+    <h2>게임 오버 😿</h2>
+    <p id="finalText"></p>
+    <input id="nick" maxlength="6" placeholder="닉네임(2~6글자)" autocomplete="off">
+    <button id="saveBtn">기록 등록하기</button>
+    <div class="msg" id="msg"></div>
+    <div class="rank" id="overRank"></div>
+    <button id="retryBtn">다시 하기</button>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   1. 랭킹 설정 (방 ID는 고정! 바꾸지 마세요)
+   ========================================================= */
+const DB_URL = "https://top3-278a0-default-rtdb.firebaseio.com";
+const GAME_ROOM_ID = "game_catjump_wall_b5r8k2";       // 우리 게임만의 고유한 방 이름
+const RANK_URL = `${DB_URL}/${GAME_ROOM_ID}/top3.json`;
+let saving = false;                                     // 저장 중 중복 클릭 방지
+
+// 서버에서 TOP 3 불러오기 (이상한 데이터는 걸러냄)
+async function loadRanking() {
+  const res = await fetch(RANK_URL);
+  const data = await res.json();
+  const list = Array.isArray(data) ? data : (data ? Object.values(data) : []);
+  return list.filter(r => r && typeof r.name === "string" && typeof r.score === "number")
+             .sort((a, b) => b.score - a.score).slice(0, 3);
+}
+
+// 새 기록을 합쳐 점수 높은 순 상위 3개만 저장
+async function saveRanking(name, score) {
+  const list = await loadRanking();                     // 1) 먼저 GET
+  list.push({ name, score });                           // 2) 새 기록 추가
+  list.sort((a, b) => b.score - a.score);               // 3) 높은 점수 순 정렬
+  const top3 = list.slice(0, 3);                        // 4) 상위 3개만
+  await fetch(RANK_URL, { method: "PUT", body: JSON.stringify(top3) }); // 5) PUT 저장
+  return top3;
+}
+
+// 랭킹을 화면에 그리기 (textContent를 써서 HTML 태그가 실행되지 않게 함)
+function drawRank(el, list) {
+  el.textContent = "";
+  const medals = ["🥇", "🥈", "🥉"];
+  if (!list.length) { el.textContent = "아직 기록이 없어요. 첫 1등이 되어 보세요!"; return; }
+  list.forEach((r, i) => {
+    const row = document.createElement("div");
+    row.textContent = `${medals[i]} ${r.name} - ${r.score}점`;
+    el.appendChild(row);
+  });
+}
+async function refreshRank(el) {
+  try { drawRank(el, await loadRanking()); }
+  catch (e) { el.textContent = "랭킹을 불러오지 못했어요 (인터넷 확인!)"; }
+}
+
+/* =========================================================
+   2. 기본 변수
+   ========================================================= */
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const W = 360, H = 600, WALL = 10;                      // 화면 크기, 벽 두께
+const GRAVITY = 1100, METER = 40;                       // 중력, 1m = 40픽셀
+const STICK_TIME = 0.5;                                 // 벽에 붙어 있는 시간(초)
+const SLIDE_SPEED = 220;                                // 벽에서 미끄러지는 최대 속도
+const JUMP_VX = 420;                                    // 옆으로 가는 힘
+const JUMP_VY_LIST = [-380, -520, -520];                // 위로 가는 힘: [1단, 2단, 3단]
+const START_CHANCE = 0.5;                               // ★ 시작 구간에서 장애물이 나올 확률 (0~1, 낮을수록 쉬움)
+const ROW_GAP = 190;                                    // ★ 시작할 때 장애물 줄 사이 간격 (클수록 쉬움)
+const $ = id => document.getElementById(id);
+
+let state = "start";            // start / play / over
+let p, obstacles, coins, particles, popups;
+let camY, genY, coinCount, meters, score, shake, flash, time;
+let pointer = { x: W / 2, y: 0 };                       // 마우스(터치) 위치 (시작 바닥에서만 사용)
+const keys = {};
+
+/* =========================================================
+   3. 게임 시작 / 초기화
+   ========================================================= */
+function startGame() {
+  p = { x: W / 2, y: -14, vx: 0, vy: 0, r: 14, jumps: 0, ground: true, wall: 0, stick: 0, dir: 1 };
+  obstacles = []; coins = []; particles = []; popups = [];
+  camY = -H * 0.8; genY = -5 * METER;                   // 5m(-200)부터 장애물 시작
+  coinCount = 0; meters = 0; score = 0;
+  shake = 0; flash = 0; time = 0;
+  pointer = { x: W / 2, y: 100 };
+  generate();
+  state = "play";
+  $("startScreen").classList.remove("show");
+  $("overScreen").classList.remove("show");
+}
+
+// 위쪽으로 장애물과 코인을 계속 만들어 줌
+function generate() {
+  while (genY > camY - 150) {
+    const m = (-genY) / METER;                          // 현재 높이(m)
+    genY -= Math.max(120, ROW_GAP - m * 0.4) - Math.random() * 20;   // 처음엔 넓고, 올라갈수록 조금씩 좁아짐
+    spawnRow(genY, m);
+  }
+}
+
+// 한 줄(높이)에 장애물 만들기 (톱날 / 벽 가시 / 가시 막대 / 지뢰 / 레이저)
+function spawnRow(y, m) {
+  // ★ 처음엔 장애물이 없는 줄도 많고, 높이 올라갈수록 점점 늘어남
+  const chance = Math.min(0.9, START_CHANCE + m / 200);
+  let n = Math.random() < chance ? 1 : 0;
+  if (n && m > 30 && Math.random() < Math.min(0.35, (m - 30) / 200)) n = 2;   // 2개 겹침은 30m 이후부터
+
+  for (let i = 0; i < n; i++) {
+    const type = ["saw", "spike", "bar", "mine", "laser"][Math.floor(Math.random() * 5)];
+    const side = Math.random() < 0.5 ? -1 : 1;          // -1 왼쪽 벽, 1 오른쪽 벽
+    const rx = WALL + 30 + Math.random() * (W - WALL * 2 - 60);
+    const oy = y + Math.random() * 40;
+    if (type === "saw")   obstacles.push({ type, x: rx, y: oy, r: 16 });
+    if (type === "mine")  obstacles.push({ type, x: rx, y: oy, r: 12 });
+    if (type === "spike") obstacles.push({ type, side, y: oy, h: 60 + Math.random() * 60 });
+    if (type === "bar")   obstacles.push({ type, side, y: oy, len: 90 + Math.random() * 70 });
+    if (type === "laser") {                             // ★ 한쪽 벽 발사기에서 비스듬히 나가는 레이저
+      const a = (Math.random() * 1.6 - 0.8);            // 각도: 위/아래로 약 ±46도
+      const len = 170 + Math.random() * 70;
+      const x0 = side < 0 ? WALL : W - WALL;
+      obstacles.push({ type, side, y: oy, x0, y0: oy,
+                       x1: x0 - side * Math.cos(a) * len, y1: oy + Math.sin(a) * len,
+                       phase: Math.random() * 3 });
+    }
+  }
+  // 코인 하나 (먹으면 +50점)
+  coins.push({ x: WALL + 30 + Math.random() * (W - WALL * 2 - 60), y: y + 60 + Math.random() * 30, r: 8 });
+}
+
+/* =========================================================
+   4. 점프 (정해진 방향으로만! 최대 3단)
+   ========================================================= */
+// 어느 쪽으로 점프할지 정하기 (-1 = 왼쪽, 1 = 오른쪽)
+function jumpDir() {
+  if (p.wall) return -p.wall;                           // 벽에 붙어 있으면 반대쪽으로 (왼쪽 벽 → 오른쪽)
+  if (p.ground) {                                       // 시작 바닥에서만 마우스/방향키로 선택
+    if (keys.ArrowLeft) return -1;
+    if (keys.ArrowRight) return 1;
+    return pointer.x < p.x ? -1 : 1;
+  }
+  return p.dir;                                         // 공중에서는 날아가던 방향 그대로
+}
+
+function jump() {
+  if (state !== "play" || p.jumps >= 3) return;
+  const d = jumpDir();
+  p.dir = d;
+  p.vx = d * JUMP_VX;
+  p.vy = JUMP_VY_LIST[p.jumps];                         // 몇 단째인지에 따라 점프 힘이 달라짐
+  p.jumps++; p.ground = false; p.wall = 0; p.stick = 0;
+  popup(p.x, p.y - 24, p.jumps + "단 점프! " + (d < 0 ? "◀" : "▶"), ["#fff", "#7fe9ff", "#ffd36b"][p.jumps - 1]);
+  burst(p.x, p.y + p.r, 8, "#fff");
+}
+
+/* =========================================================
+   5. 효과 (파티클, 점수 팝업, 흔들림)
+   ========================================================= */
+function burst(x, y, n, color) {
+  for (let i = 0; i < n; i++)
+    particles.push({ x, y, vx: (Math.random() - .5) * 200, vy: (Math.random() - .8) * 200, life: .5, color });
+}
+function popup(x, y, text, color) { popups.push({ x, y, text, color, life: 1 }); }
+function fx(dt) {                                       // 게임오버 뒤에도 계속 돌아감
+  time += dt;
+  particles.forEach(q => { q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 500 * dt; q.life -= dt; });
+  particles = particles.filter(q => q.life > 0);
+  popups.forEach(q => { q.y -= 30 * dt; q.life -= dt; });
+  popups = popups.filter(q => q.life > 0);
+  shake = Math.max(0, shake - 40 * dt); flash = Math.max(0, flash - dt);
+}
+
+/* =========================================================
+   6. 충돌 검사
+   ========================================================= */
+function circleRect(cx, cy, r, rx, ry, rw, rh) {        // 원과 사각형이 닿았는지
+  const nx = Math.max(rx, Math.min(cx, rx + rw)), ny = Math.max(ry, Math.min(cy, ry + rh));
+  return Math.hypot(cx - nx, cy - ny) < r - 2;
+}
+// 점과 선분(레이저 빔) 사이의 거리
+function distToSeg(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+// 레이저 상태 (3초 주기: 0~1초 발사 / 1~2.2초 대기 / 2.2~3초 경고 ❗)
+function laserOn(o)   { return (time + o.phase) % 3 < 1; }
+function laserWarn(o) { return (time + o.phase) % 3 > 2.2; }
+
+function hits(o) {
+  if (o.type === "saw" || o.type === "mine") return Math.hypot(o.x - p.x, o.y - p.y) < o.r + p.r - 3;
+  if (o.type === "spike") return circleRect(p.x, p.y, p.r, o.side < 0 ? WALL : W - WALL - 16, o.y, 16, o.h);
+  if (o.type === "bar")   return circleRect(p.x, p.y, p.r, o.side < 0 ? WALL : W - WALL - o.len, o.y, o.len, 12);
+  if (o.type === "laser") return laserOn(o) && distToSeg(p.x, p.y, o.x0, o.y0, o.x1, o.y1) < p.r + 1;
+  return false;
+}
+
+/* =========================================================
+   7. 매 프레임 업데이트
+   ========================================================= */
+function update(dt) {
+  // --- 벽에 붙어 있는 동안(stick 시간)은 중력을 받지 않고 딱 붙어 있음 ---
+  const sticking = p.wall !== 0 && p.stick > 0;
+  if (sticking) p.vy = 0; else p.vy += GRAVITY * dt;
+
+  p.x += p.vx * dt; p.y += p.vy * dt;
+  if (p.ground) p.vx *= 0.8;                            // 공중에서는 옆으로 계속 날아감
+
+  // --- 양쪽 벽 닿음 검사 ---
+  const touchedBefore = p.wall !== 0;
+  p.wall = 0;
+  if (p.x - p.r <= WALL) { p.x = WALL + p.r; p.wall = -1; }
+  if (p.x + p.r >= W - WALL) { p.x = W - WALL - p.r; p.wall = 1; }
+
+  if (p.wall) {
+    if (!touchedBefore) { p.stick = STICK_TIME; p.vy = 0; }   // 벽에 닿는 순간 붙기 시작!
+    p.vx = 0; p.jumps = 0;                              // 벽에 닿으면 점프 횟수 회복
+    if (p.stick > 0) {
+      p.stick -= dt; p.vy = 0;                          // 붙어 있는 중: 안 움직임
+    } else if (p.vy > SLIDE_SPEED) {
+      p.vy = SLIDE_SPEED;                               // 시간이 끝나면 빠르게 미끄러짐
+      if (Math.random() < 0.3) burst(p.x + p.wall * p.r, p.y, 1, "#cfe");
+    }
+  } else {
+    p.stick = 0;
+  }
+
+  // --- 시작 바닥(y=0)에만 설 수 있음 ---
+  p.ground = false;
+  if (p.y + p.r >= 0 && p.vy >= 0) { p.y = -p.r; p.vy = 0; p.jumps = 0; p.ground = true; }
+
+  // --- 높이/점수 ---
+  meters = Math.max(meters, Math.floor((-14 - p.y) / METER));
+  score = meters * 10 + coinCount * 50;
+
+  // --- 카메라는 위로만 올라감 ---
+  camY = Math.min(camY, p.y - H * 0.45);
+  generate();
+
+  // --- 코인 ---
+  coins = coins.filter(c => {
+    if (Math.hypot(c.x - p.x, c.y - p.y) < c.r + p.r) {
+      coinCount++; popup(c.x, c.y, "+50", "#ffd36b"); burst(c.x, c.y, 10, "#ffd36b"); return false;
+    }
+    return c.y < camY + H + 80;
+  });
+
+  // --- 장애물 충돌: 닿으면 바로 게임 오버 (목숨 1개) ---
+  for (const o of obstacles) if (hits(o)) return die("앗! 부딪혔어요!");
+  obstacles = obstacles.filter(o => o.y < camY + H + 250);
+
+  // --- 아래로 떨어져도 게임 오버 ---
+  if (p.y - camY > H + 30) die("떨어졌어요!");
+}
+
+function die(text) {
+  shake = 16; flash = .5;
+  popup(p.x, p.y - 30, text, "#ff7a8a"); burst(p.x, p.y, 20, "#ff7a8a");
+  state = "over";
+  $("finalText").textContent = `높이 ${meters}m · 코인 ${coinCount}개 · 점수 ${score}점`;
+  $("msg").textContent = ""; $("saveBtn").disabled = false;
+  setTimeout(() => { $("overScreen").classList.add("show"); refreshRank($("overRank")); }, 500);
+}
+
+/* =========================================================
+   8. 그리기
+   ========================================================= */
+function draw() {
+  const sx = (Math.random() - .5) * shake, sy = (Math.random() - .5) * shake;
+  // 높이에 따라 색이 변하는 배경
+  const t = Math.min(1, meters / 150);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, `rgb(${43 - t * 25},${42 - t * 25},${92 - t * 40})`);
+  g.addColorStop(1, `rgb(${90 - t * 30},${70 - t * 30},${150 - t * 40})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  ctx.save(); ctx.translate(sx, sy - camY);
+  // 시작 바닥
+  ctx.fillStyle = "#4fb67a"; ctx.fillRect(0, 0, W, 60);
+  ctx.fillStyle = "#7ee0a3"; ctx.fillRect(0, 0, W, 8);
+  // 5m 장애물 구간 표시선
+  ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.font = "12px sans-serif"; ctx.textAlign = "center";
+  ctx.fillRect(WALL, -5 * METER, W - WALL * 2, 2); ctx.fillText("▲ 5m 부터 장애물!", W / 2, -5 * METER - 6);
+  // 벽 (줄무늬)
+  for (let y = Math.floor(camY / 40) * 40; y < camY + H + 40; y += 40) {
+    ctx.fillStyle = (y / 40) % 2 ? "#5b4b9a" : "#4a3c85";
+    ctx.fillRect(0, y, WALL, 40); ctx.fillRect(W - WALL, y, WALL, 40);
+  }
+  // 코인
+  for (const c of coins) {
+    ctx.fillStyle = "#ffd36b"; ctx.beginPath(); ctx.arc(c.x, c.y + Math.sin(time * 5 + c.x) * 2, c.r, 0, 7); ctx.fill();
+    ctx.fillStyle = "#c99a1c"; ctx.fillRect(c.x - 1.5, c.y - 4, 3, 8);
+  }
+  // 장애물
+  for (const o of obstacles) drawObstacle(o);
+  // 점프 방향 점선 (다음 점프가 날아갈 방향)
+  if (state === "play" && p.jumps < 3) {
+    const d = jumpDir(), vy = JUMP_VY_LIST[p.jumps], l = Math.hypot(JUMP_VX, vy);
+    ctx.strokeStyle = "rgba(255,255,255,.4)"; ctx.setLineDash([4, 6]); ctx.lineWidth = 1; ctx.beginPath();
+    ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + d * JUMP_VX / l * 50, p.y + vy / l * 50); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (state === "play") {
+    drawCat();
+    // 벽에 붙어 있는 남은 시간 막대
+    if (p.wall && p.stick > 0) {
+      ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.fillRect(p.x - 18, p.y - p.r - 18, 36, 5);
+      ctx.fillStyle = "#7fe9ff"; ctx.fillRect(p.x - 18, p.y - p.r - 18, 36 * (p.stick / STICK_TIME), 5);
+    }
+  }
+  // 파티클, 점수 팝업
+  for (const q of particles) { ctx.globalAlpha = Math.max(0, q.life * 2); ctx.fillStyle = q.color; ctx.fillRect(q.x, q.y, 4, 4); }
+  ctx.globalAlpha = 1; ctx.font = "bold 16px sans-serif"; ctx.textAlign = "center";
+  for (const q of popups) { ctx.globalAlpha = Math.min(1, q.life * 2); ctx.fillStyle = q.color; ctx.fillText(q.text, q.x, q.y); }
+  ctx.globalAlpha = 1; ctx.restore();
+
+  // 죽었을 때 화면 붉게 번쩍
+  if (flash > 0) { ctx.fillStyle = `rgba(255,60,80,${flash})`; ctx.fillRect(0, 0, W, H); }
+  drawHUD();
+}
+
+// 장애물 종류별 그림
+function drawObstacle(o) {
+  if (o.type === "saw") {                               // 🔴 톱날 (가만히 있음)
+    ctx.fillStyle = "#ff5c6c"; ctx.beginPath();
+    for (let i = 0; i < 16; i++) { const r = i % 2 ? o.r * .7 : o.r * 1.15, a = i * Math.PI / 8; ctx.lineTo(o.x + Math.cos(a) * r, o.y + Math.sin(a) * r); }
+    ctx.fill(); ctx.fillStyle = "#3a1020"; ctx.beginPath(); ctx.arc(o.x, o.y, 4, 0, 7); ctx.fill();
+  }
+  if (o.type === "mine") {                              // 💣 지뢰 (깜빡임)
+    ctx.fillStyle = "#8a5cff"; ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, 7); ctx.fill();
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4; ctx.beginPath();
+      ctx.moveTo(o.x + Math.cos(a - .25) * o.r, o.y + Math.sin(a - .25) * o.r);
+      ctx.lineTo(o.x + Math.cos(a) * (o.r + 7), o.y + Math.sin(a) * (o.r + 7));
+      ctx.lineTo(o.x + Math.cos(a + .25) * o.r, o.y + Math.sin(a + .25) * o.r); ctx.fill();
+    }
+    ctx.fillStyle = Math.floor(time * 4) % 2 ? "#ff4466" : "#fff"; ctx.beginPath(); ctx.arc(o.x, o.y, 4, 0, 7); ctx.fill();
+  }
+  if (o.type === "spike") {                             // 🔺 벽 가시
+    ctx.fillStyle = "#ff9a3c";
+    const bx = o.side < 0 ? WALL : W - WALL;
+    for (let y = o.y; y < o.y + o.h; y += 20) {
+      ctx.beginPath(); ctx.moveTo(bx, y); ctx.lineTo(bx - o.side * 16, y + 10); ctx.lineTo(bx, y + 20); ctx.fill();
+    }
+  }
+  if (o.type === "bar") {                               // ➖ 가시 막대
+    const x0 = o.side < 0 ? WALL : W - WALL - o.len;
+    ctx.fillStyle = "#c0304a"; ctx.fillRect(x0, o.y, o.len, 12);
+    ctx.fillStyle = "#ff7a8a";
+    for (let x = x0; x < x0 + o.len - 8; x += 14) {
+      ctx.beginPath(); ctx.moveTo(x, o.y); ctx.lineTo(x + 7, o.y - 6); ctx.lineTo(x + 14, o.y); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(x, o.y + 12); ctx.lineTo(x + 7, o.y + 18); ctx.lineTo(x + 14, o.y + 12); ctx.fill();
+    }
+  }
+  if (o.type === "laser") {                             // ⚡ 레이저 (벽 발사기에서 비스듬히 발사)
+    // 발사기
+    ctx.fillStyle = "#777"; ctx.fillRect(o.side < 0 ? WALL : W - WALL - 12, o.y0 - 9, 12, 18);
+    ctx.fillStyle = "#ff5c8a"; ctx.beginPath(); ctx.arc(o.x0 - o.side * 2, o.y0, 4, 0, 7); ctx.fill();
+    ctx.lineCap = "round";
+    if (laserOn(o)) {                                   // 발사 중: 굵은 분홍 빔
+      ctx.strokeStyle = "rgba(255,60,120,.45)"; ctx.lineWidth = 12;
+      ctx.beginPath(); ctx.moveTo(o.x0, o.y0); ctx.lineTo(o.x1, o.y1); ctx.stroke();
+      ctx.strokeStyle = "#ff6b9a"; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(o.x0, o.y0); ctx.lineTo(o.x1, o.y1); ctx.stroke();
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(o.x0, o.y0); ctx.lineTo(o.x1, o.y1); ctx.stroke();
+    } else {                                            // 대기/경고: 가는 점선
+      ctx.strokeStyle = "rgba(255,120,150,.3)"; ctx.lineWidth = 1; ctx.setLineDash([5, 6]);
+      ctx.beginPath(); ctx.moveTo(o.x0, o.y0); ctx.lineTo(o.x1, o.y1); ctx.stroke(); ctx.setLineDash([]);
+      if (laserWarn(o) && Math.floor(time * 8) % 2) {   // ❗ 곧 발사! 깜빡임
+        ctx.fillStyle = "#ff3355"; ctx.font = "bold 22px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText("!", o.side < 0 ? WALL + 14 : W - WALL - 14, o.y0 + 8);
+      }
+    }
+    ctx.lineCap = "butt";
+  }
+}
+
+function drawCat() {
+  const { x, y, r } = p;
+  ctx.fillStyle = "#ffa94d";
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();                       // 몸
+  ctx.beginPath(); ctx.moveTo(x - r, y - 4); ctx.lineTo(x - r + 2, y - r - 8); ctx.lineTo(x - 3, y - r + 2); ctx.fill(); // 왼쪽 귀
+  ctx.beginPath(); ctx.moveTo(x + r, y - 4); ctx.lineTo(x + r - 2, y - r - 8); ctx.lineTo(x + 3, y - r + 2); ctx.fill(); // 오른쪽 귀
+  ctx.fillStyle = "#222";
+  ctx.beginPath(); ctx.arc(x - 5, y - 2, 2.2, 0, 7); ctx.arc(x + 5, y - 2, 2.2, 0, 7); ctx.fill(); // 눈
+  ctx.fillStyle = "#ff7a8a"; ctx.fillRect(x - 1.5, y + 2, 3, 2);                // 코
+  ctx.strokeStyle = "#222"; ctx.lineWidth = 1;                                  // 수염
+  ctx.beginPath(); ctx.moveTo(x - 7, y + 4); ctx.lineTo(x - 15, y + 3); ctx.moveTo(x + 7, y + 4); ctx.lineTo(x + 15, y + 3); ctx.stroke();
+}
+
+// 점수, 목숨, 남은 점프 횟수 표시
+function drawHUD() {
+  if (state === "start") return;
+  ctx.textAlign = "left"; ctx.fillStyle = "#fff"; ctx.font = "bold 20px sans-serif";
+  ctx.fillText(`${score}점`, 16, 30);
+  ctx.font = "14px sans-serif"; ctx.fillStyle = "#cfd";
+  ctx.fillText(`높이 ${meters}m`, 16, 50);
+  ctx.textAlign = "right"; ctx.font = "18px sans-serif"; ctx.fillStyle = "#fff";
+  ctx.fillText("❤️ 1개 (부활 없음)", W - 16, 30);
+  ctx.font = "13px sans-serif"; ctx.fillStyle = "#ffd36b";
+  ctx.fillText("점프 " + "●".repeat(3 - p.jumps) + "○".repeat(p.jumps), W - 16, 50);
+  ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.font = "12px sans-serif";
+  ctx.fillText("스페이스바/터치 = 점프 · 연타 = 2단, 3단 · 벽에서는 반대쪽으로!", W / 2, H - 10);
+}
+
+/* =========================================================
+   9. 메인 루프
+   ========================================================= */
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.033, (now - last) / 1000); last = now;
+  if (p) { fx(dt); if (state === "play") update(dt); draw(); }
+  else { ctx.fillStyle = "#2b2a5c"; ctx.fillRect(0, 0, W, H); }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* =========================================================
+   10. 입력 (키보드, 마우스, 터치)
+   ========================================================= */
+function setPointer(e) {                                // 화면 좌표 -> 게임 좌표
+  const r = cv.getBoundingClientRect();
+  pointer.x = (e.clientX - r.left) / r.width * W;
+  pointer.y = (e.clientY - r.top) / r.height * H;
+}
+cv.addEventListener("pointermove", setPointer);
+cv.addEventListener("pointerdown", e => { setPointer(e); jump(); e.preventDefault(); });
+window.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;             // 닉네임 입력 중에는 무시
+  keys[e.key] = true;
+  if (e.code === "Space") {
+    e.preventDefault();
+    if (e.repeat) return;
+    if (state === "start") startGame(); else jump();
+  }
+  if (e.key.startsWith("Arrow")) e.preventDefault();
+});
+window.addEventListener("keyup", e => { keys[e.key] = false; });
+
+/* =========================================================
+   11. 버튼
+   ========================================================= */
+$("startBtn").onclick = startGame;
+$("retryBtn").onclick = startGame;
+$("saveBtn").onclick = async () => {
+  if (saving) return;                                   // 중복 클릭 막기
+  const name = $("nick").value.trim();
+  if (!/^[가-힣a-zA-Z0-9]{2,6}$/.test(name)) { $("msg").textContent = "닉네임은 한글/영어/숫자 2~6글자예요!"; return; }
+  saving = true; $("saveBtn").disabled = true; $("msg").textContent = "저장 중...";
+  try {
+    drawRank($("overRank"), await saveRanking(name, score));
+    $("msg").textContent = "등록 완료! 🎉";
+  } catch (e) {
+    $("msg").textContent = "저장 실패 😢 다시 눌러 주세요."; $("saveBtn").disabled = false;
+  }
+  saving = false;
+};
+
+/* =========================================================
+   12. 화면 크기에 맞춰 글자 크기 조절 + 시작 랭킹 불러오기
+   ========================================================= */
+function resize() { $("box").style.fontSize = ($("box").clientWidth / 22) + "px"; }
+window.addEventListener("resize", resize); resize();
+refreshRank($("startRank"));
+</script>
+</body>
+</html>

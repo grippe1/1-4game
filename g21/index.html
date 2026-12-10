@@ -1,0 +1,2340 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>코우미 슈퍼 점프 - 월드 투어 & 코스튬</title>
+  <style>
+    /* 기본 여백 및 폰트 설정 */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: #0f1423;
+      color: #ffffff;
+      font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 전체 게임 래퍼 */
+    #game-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 960px;
+      height: 100%;
+      max-height: 630px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 10px;
+      gap: 8px;
+    }
+
+    /* 상단 HUD */
+    #hud {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 7px 12px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+      z-index: 5;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .hud-badge {
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 5px 10px;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .hud-badge span.val {
+      color: #fde047;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .hud-wardrobe-btn {
+      background: linear-gradient(180deg, #f472b6, #db2777);
+      color: #ffffff;
+      border: none;
+      border-radius: 10px;
+      padding: 6px 11px;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 3px 0 #831843;
+      transition: transform 0.08s ease, filter 0.15s ease;
+    }
+
+    .hud-wardrobe-btn:active {
+      transform: translateY(2px);
+    }
+
+    .hud-controls {
+      font-size: 11.5px;
+      color: #cbd5e1;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 5px 10px;
+      border-radius: 10px;
+    }
+
+    /* 캔버스 컨테이너 */
+    #canvas-container {
+      position: relative;
+      flex: 1;
+      min-height: 240px;
+      width: 100%;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 3px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+      background: #3b82f6;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* 오버레이 화면 (시작 / 게임오버 / 코스튬 옷장) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(10, 15, 30, 0.86);
+      backdrop-filter: blur(5px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      text-align: center;
+      z-index: 10;
+      overflow-y: auto;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .title-pill {
+      display: inline-block;
+      background: #ef4444;
+      color: #fff;
+      font-weight: 800;
+      font-size: 11.5px;
+      letter-spacing: 1px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+      box-shadow: 0 3px 0 #991b1b;
+    }
+
+    h1 {
+      margin: 0 0 6px 0;
+      font-size: clamp(22px, 4vw, 34px);
+      color: #fde047;
+      text-shadow: 0 3px 0 #b45309, 0 6px 14px rgba(0, 0, 0, 0.5);
+    }
+
+    h2 {
+      margin: 0 0 6px 0;
+      font-size: clamp(20px, 3.5vw, 28px);
+      color: #f472b6;
+    }
+
+    .desc {
+      margin: 0 0 10px 0;
+      max-width: 580px;
+      font-size: clamp(12px, 2vw, 14px);
+      line-height: 1.45;
+      color: #e2e8f0;
+    }
+
+    .theme-preview {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .theme-chip {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f8fafc;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 10px 20px;
+      font-size: 14.5px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: transform 0.08s ease, filter 0.15s ease, opacity 0.15s ease;
+    }
+
+    .btn:active {
+      transform: translateY(2px);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #4ade80, #16a34a);
+      color: #052e16;
+      box-shadow: 0 4px 0 #14532d;
+    }
+
+    .btn-secondary {
+      background: linear-gradient(180deg, #38bdf8, #0284c7);
+      color: #082f49;
+      box-shadow: 0 4px 0 #0c4a6e;
+    }
+
+    .btn-wardrobe {
+      background: linear-gradient(180deg, #f472b6, #db2777);
+      color: #ffffff;
+      box-shadow: 0 4px 0 #831843;
+    }
+
+    /* 코스튬 옷장 그리드 */
+    .wardrobe-coin-bar {
+      background: rgba(250, 204, 21, 0.16);
+      border: 1.5px solid rgba(250, 204, 21, 0.45);
+      color: #fde047;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+
+    .costume-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      width: 100%;
+      max-width: 540px;
+      margin-bottom: 12px;
+    }
+
+    .costume-card {
+      background: rgba(15, 23, 42, 0.92);
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      text-align: center;
+    }
+
+    .costume-card.equipped {
+      border-color: #4ade80;
+      box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.25);
+    }
+
+    .swatch-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .swatch {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      border: 2px solid rgba(255, 255, 255, 0.45);
+    }
+
+    .costume-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: #f8fafc;
+    }
+
+    .costume-perk {
+      font-size: 11.5px;
+      color: #cbd5e1;
+      min-height: 16px;
+    }
+
+    .costume-action-btn {
+      width: 100%;
+      border: none;
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .costume-action-btn.buy {
+      background: #facc15;
+      color: #422006;
+    }
+
+    .costume-action-btn.equip {
+      background: #38bdf8;
+      color: #082f49;
+    }
+
+    .costume-action-btn.equipped-btn {
+      background: #22c55e;
+      color: #052e16;
+      cursor: default;
+    }
+
+    .costume-action-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* 랭킹 박스 */
+    .ranking-box {
+      width: 100%;
+      max-width: 420px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      padding: 10px 14px;
+      margin-top: 10px;
+      text-align: left;
+    }
+
+    .ranking-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #fde047;
+      margin-bottom: 6px;
+    }
+
+    .room-tag {
+      font-size: 10.5px;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+
+    .ranking-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .ranking-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+
+    .ranking-name {
+      color: #f8fafc;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 215px;
+    }
+
+    .ranking-score {
+      color: #4ade80;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 닉네임 등록 폼 */
+    .save-row {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+      max-width: 420px;
+      margin-top: 8px;
+      justify-content: center;
+    }
+
+    #nickname-input {
+      flex: 1;
+      min-width: 0;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      background: rgba(15, 23, 42, 0.95);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 700;
+      outline: none;
+    }
+
+    #nickname-input:focus {
+      border-color: #fde047;
+    }
+
+    #save-status {
+      min-height: 18px;
+      margin-top: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #fde047;
+    }
+
+    /* 터치 컨트롤 */
+    #touch-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 2px 4px;
+      z-index: 6;
+    }
+
+    .move-btns {
+      display: flex;
+      gap: 10px;
+    }
+
+    .touch-btn {
+      width: 62px;
+      height: 50px;
+      border-radius: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      background: rgba(30, 41, 59, 0.9);
+      color: #ffffff;
+      font-size: 20px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 0 #0f172a;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    .touch-btn.active,
+    .touch-btn:active {
+      transform: translateY(2px);
+      background: #2563eb;
+      border-color: #93c5fd;
+    }
+
+    .jump-btn {
+      width: 96px;
+      height: 50px;
+      background: linear-gradient(180deg, #facc15, #eab308);
+      color: #1e293b;
+      border-color: #fef08a;
+      box-shadow: 0 4px 0 #854d0e;
+      font-size: 15px;
+    }
+
+    .jump-btn.active,
+    .jump-btn:active {
+      background: #fde047;
+    }
+
+    @media (max-width: 640px) {
+      #game-wrapper {
+        padding: 6px;
+        gap: 6px;
+        max-height: 100dvh;
+      }
+
+      #hud {
+        padding: 6px 9px;
+        gap: 5px;
+      }
+
+      .hud-badge {
+        font-size: 11.5px;
+        padding: 4px 8px;
+      }
+
+      .hud-wardrobe-btn {
+        font-size: 11.5px;
+        padding: 5px 9px;
+      }
+
+      .hud-controls {
+        width: 100%;
+        text-align: center;
+        font-size: 10.5px;
+        padding: 4px 8px;
+      }
+
+      .costume-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+      }
+
+      .touch-btn {
+        width: 56px;
+        height: 46px;
+        font-size: 18px;
+      }
+
+      .jump-btn {
+        width: 88px;
+        height: 46px;
+        font-size: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-wrapper">
+    <!-- 상단 HUD -->
+    <header id="hud">
+      <div class="hud-group">
+        <div class="hud-badge">⭐ 점수 <span id="hud-score" class="val">0</span></div>
+        <div class="hud-badge">🪙 코인 <span id="hud-coins" class="val">0</span></div>
+        <div class="hud-badge">❤️ 목숨 <span id="hud-lives" class="val">3</span></div>
+        <div class="hud-badge">🗺️ <span id="hud-stage" class="val">1단계 · 🌿 햇살 초원</span></div>
+      </div>
+      <div class="hud-group">
+        <button type="button" id="open-wardrobe-btn" class="hud-wardrobe-btn">👗 옷장</button>
+        <div class="hud-controls">
+          PC: <b>← →</b> 이동, <b>Space / ↑</b> 2단 점프 · 모바일: 터치 버튼
+        </div>
+      </div>
+    </header>
+
+    <!-- 게임 캔버스 영역 -->
+    <main id="canvas-container">
+      <canvas id="gameCanvas" width="900" height="460"></canvas>
+
+      <!-- 시작 화면 -->
+      <section id="start-screen" class="overlay">
+        <div class="title-pill">WORLD TOUR & WARDROBE</div>
+        <h1>🍄 코우미 슈퍼 점프</h1>
+        <p class="desc">
+          코인(🪙)을 모아 <b>멋진 캐릭터 옷</b>을 사고, 몬스터는 <b>위에서 밟아</b> 처치하세요!<br />
+          스테이지가 오를수록 테마 풍경과 난이도가 색다르게 변해요!
+        </p>
+        <div class="theme-preview">
+          <span class="theme-chip">1단계 🌿 햇살 초원</span>
+          <span class="theme-chip">2단계 🏜️ 황금 사막 (이동 발판)</span>
+          <span class="theme-chip">3단계 ❄️ 설산 빙하 (빙판 & 눈보라)</span>
+          <span class="theme-chip">4단계 🌋 용암 성채 (승강기 & 불꽃)</span>
+        </div>
+        <div class="btn-row">
+          <button id="start-btn" class="btn btn-primary">모험 시작하기</button>
+          <button id="start-wardrobe-btn" class="btn btn-wardrobe">👗 코인 옷장 열기</button>
+        </div>
+
+        <!-- 시작 화면 TOP 3 랭킹 -->
+        <div class="ranking-box">
+          <div class="ranking-header">
+            <span>🏆 실시간 TOP 3 랭킹</span>
+            <span class="room-tag" id="start-room-label"></span>
+          </div>
+          <ul id="start-ranking-list" class="ranking-list">
+            <li class="ranking-item"><span class="ranking-name">랭킹 불러오는 중...</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- 코스튬 옷장 모달 화면 -->
+      <section id="wardrobe-screen" class="overlay hidden">
+        <div class="title-pill" style="background:#db2777; box-shadow:0 3px 0 #831843;">COSTUME SHOP</div>
+        <h2>👗 코우미 캐릭터 옷장</h2>
+        <div class="wardrobe-coin-bar">보유 코인: <span id="wardrobe-coin-count">0</span> 🪙</div>
+        <div id="costume-grid" class="costume-grid"></div>
+        <button id="close-wardrobe-btn" class="btn btn-secondary">닫고 돌아가기</button>
+      </section>
+
+      <!-- 게임 오버 화면 -->
+      <section id="gameover-screen" class="overlay hidden">
+        <div class="title-pill" style="background:#f97316; box-shadow:0 3px 0 #9a3412;">GAME OVER</div>
+        <h1>최종 점수: <span id="final-score">0</span>점</h1>
+        <p class="desc" id="gameover-summary">도달 단계: 1단계 · 처치한 몬스터: 0마리</p>
+
+        <!-- 닉네임 입력 및 기록 등록 -->
+        <div class="save-row">
+          <input
+            type="text"
+            id="nickname-input"
+            maxlength="6"
+            placeholder="닉네임 (한/영/숫자 2~6자)"
+            autocomplete="off"
+          />
+          <button id="save-score-btn" class="btn btn-secondary">기록 등록하기</button>
+        </div>
+        <div id="save-status"></div>
+
+        <!-- 게임 오버 TOP 3 랭킹 -->
+        <div class="ranking-box">
+          <div class="ranking-header">
+            <span>🏆 실시간 TOP 3 랭킹</span>
+            <span class="room-tag" id="gameover-room-label"></span>
+          </div>
+          <ul id="gameover-ranking-list" class="ranking-list">
+            <li class="ranking-item"><span class="ranking-name">랭킹 불러오는 중...</span></li>
+          </ul>
+        </div>
+
+        <div class="btn-row" style="margin-top:10px;">
+          <button id="gameover-wardrobe-btn" class="btn btn-wardrobe">👗 옷장 구경하기</button>
+          <button id="restart-btn" class="btn btn-primary">다시 도전하기</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- 모바일 & 마우스 공용 터치 컨트롤 -->
+    <div id="touch-controls">
+      <div class="move-btns">
+        <button type="button" id="btn-left" class="touch-btn" aria-label="왼쪽 이동">◀</button>
+        <button type="button" id="btn-right" class="touch-btn" aria-label="오른쪽 이동">▶</button>
+      </div>
+      <button type="button" id="btn-jump" class="touch-btn jump-btn" aria-label="점프">JUMP ▲</button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Firebase 실시간 TOP 3 랭킹 설정 (고정 랭킹 방 ID 사용)
+    // =========================================================================
+    const FIREBASE_DB_URL = "https://top3-278a0-default-rtdb.firebaseio.com";
+    const GAME_ROOM_ID = "koumi_mario_r7m4x9";
+    const RANKING_ENDPOINT = `${FIREBASE_DB_URL}/${GAME_ROOM_ID}/top3.json`;
+
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const hudScoreEl = document.getElementById("hud-score");
+    const hudCoinsEl = document.getElementById("hud-coins");
+    const hudLivesEl = document.getElementById("hud-lives");
+    const hudStageEl = document.getElementById("hud-stage");
+
+    const startScreenEl = document.getElementById("start-screen");
+    const wardrobeScreenEl = document.getElementById("wardrobe-screen");
+    const gameoverScreenEl = document.getElementById("gameover-screen");
+
+    const startBtn = document.getElementById("start-btn");
+    const restartBtn = document.getElementById("restart-btn");
+    const openWardrobeBtn = document.getElementById("open-wardrobe-btn");
+    const startWardrobeBtn = document.getElementById("start-wardrobe-btn");
+    const gameoverWardrobeBtn = document.getElementById("gameover-wardrobe-btn");
+    const closeWardrobeBtn = document.getElementById("close-wardrobe-btn");
+    const costumeGridEl = document.getElementById("costume-grid");
+    const wardrobeCoinCountEl = document.getElementById("wardrobe-coin-count");
+
+    const finalScoreEl = document.getElementById("final-score");
+    const gameoverSummaryEl = document.getElementById("gameover-summary");
+    const nicknameInput = document.getElementById("nickname-input");
+    const saveScoreBtn = document.getElementById("save-score-btn");
+    const saveStatusEl = document.getElementById("save-status");
+
+    const startRankingListEl = document.getElementById("start-ranking-list");
+    const gameoverRankingListEl = document.getElementById("gameover-ranking-list");
+    document.getElementById("start-room-label").textContent = `방: ${GAME_ROOM_ID}`;
+    document.getElementById("gameover-room-label").textContent = `방: ${GAME_ROOM_ID}`;
+
+    let isSavingRanking = false;
+    let hasSavedCurrentRun = false;
+    const MEDALS = ["🥇", "🥈", "🥉"];
+
+    function sanitizeText(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function validateNickname(raw) {
+      const trimmed = raw.trim();
+      if (!/^[가-힣a-zA-Z0-9]{2,6}$/.test(trimmed)) {
+        return {
+          ok: false,
+          message: "닉네임은 한글, 영어, 숫자 2~6글자로 입력해 주세요!"
+        };
+      }
+      return { ok: true, value: trimmed };
+    }
+
+    function renderRankingLists(entries) {
+      const top3 = Array.isArray(entries)
+        ? entries
+            .filter((item) => item && typeof item.name === "string" && typeof item.score === "number")
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 3)
+        : [];
+
+      const html =
+        top3.length === 0
+          ? `<li class="ranking-item"><span class="ranking-name">아직 등록된 기록이 없어요. 첫 1등에 도전해 보세요!</span></li>`
+          : top3
+              .map((entry, idx) => {
+                const medal = MEDALS[idx] || "🏅";
+                const safeName = sanitizeText(entry.name);
+                const safeScore = Number(entry.score) || 0;
+                return `
+                  <li class="ranking-item">
+                    <span class="ranking-name">${medal} ${idx + 1}등 · ${safeName}</span>
+                    <span class="ranking-score">${safeScore.toLocaleString()}점</span>
+                  </li>
+                `;
+              })
+              .join("");
+
+      startRankingListEl.innerHTML = html;
+      gameoverRankingListEl.innerHTML = html;
+    }
+
+    async function fetchRanking() {
+      try {
+        const res = await fetch(RANKING_ENDPOINT, { cache: "no-store" });
+        if (!res.ok) throw new Error("네트워크 응답 오류");
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : data ? Object.values(data) : [];
+        const sortedTop3 = list
+          .filter((item) => item && item.name && typeof item.score === "number")
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 3);
+        renderRankingLists(sortedTop3);
+        return sortedTop3;
+      } catch (err) {
+        console.error("랭킹 불러오기 실패:", err);
+        const failHtml = `<li class="ranking-item"><span class="ranking-name">랭킹을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</span></li>`;
+        startRankingListEl.innerHTML = failHtml;
+        gameoverRankingListEl.innerHTML = failHtml;
+        return [];
+      }
+    }
+
+    async function saveRanking(nickname, scoreValue) {
+      if (isSavingRanking) return;
+      if (hasSavedCurrentRun) {
+        saveStatusEl.textContent = "이미 이번 판 기록을 등록했어요!";
+        return;
+      }
+
+      const check = validateNickname(nickname);
+      if (!check.ok) {
+        saveStatusEl.textContent = check.message;
+        nicknameInput.focus();
+        return;
+      }
+
+      isSavingRanking = true;
+      saveScoreBtn.disabled = true;
+      saveStatusEl.textContent = "랭킹 서버에 저장 중...";
+
+      try {
+        const getRes = await fetch(RANKING_ENDPOINT, { cache: "no-store" });
+        if (!getRes.ok) throw new Error("기존 랭킹 조회 실패");
+        const existingData = await getRes.json();
+        const existingList = Array.isArray(existingData)
+          ? existingData
+          : existingData
+          ? Object.values(existingData)
+          : [];
+
+        const mergedTop3 = [
+          ...existingList.filter((item) => item && typeof item.name === "string" && typeof item.score === "number"),
+          {
+            name: check.value,
+            score: Number(scoreValue) || 0,
+            updatedAt: Date.now()
+          }
+        ]
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 3);
+
+        const putRes = await fetch(RANKING_ENDPOINT, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(mergedTop3)
+        });
+        if (!putRes.ok) throw new Error("랭킹 저장 실패");
+
+        hasSavedCurrentRun = true;
+        renderRankingLists(mergedTop3);
+        saveStatusEl.textContent = `🎉 ${check.value}님의 기록(${Number(scoreValue).toLocaleString()}점)이 등록되었어요!`;
+      } catch (err) {
+        console.error("랭킹 저장 오류:", err);
+        saveStatusEl.textContent = "저장 중 오류가 발생했어요. 다시 눌러 주세요!";
+        saveScoreBtn.disabled = false;
+      } finally {
+        isSavingRanking = false;
+      }
+    }
+
+    saveScoreBtn.addEventListener("click", () => {
+      saveRanking(nicknameInput.value, gameState.score);
+    });
+
+    nicknameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        saveRanking(nicknameInput.value, gameState.score);
+      }
+    });
+
+    // =========================================================================
+    // 2. 코인 코스튬 옷장 데이터 및 로직
+    // =========================================================================
+    const COSTUMES = [
+      {
+        id: "classic_red",
+        name: "클래식 레드",
+        price: 0,
+        hatColor: "#dc2626",
+        shirtColor: "#ef4444",
+        pantsColor: "#2563eb",
+        crown: false,
+        scoreMult: 1.0,
+        perk: "기본 모험가 스타일"
+      },
+      {
+        id: "sapphire_blue",
+        name: "사파이어 블루",
+        price: 300,
+        hatColor: "#1d4ed8",
+        shirtColor: "#3b82f6",
+        pantsColor: "#1e3a8a",
+        crown: false,
+        scoreMult: 1.05,
+        perk: "점수 획득 +5% 보너스"
+      },
+      {
+        id: "neon_purple",
+        name: "네온 퍼플",
+        price: 600,
+        hatColor: "#7e22ce",
+        shirtColor: "#a855f7",
+        pantsColor: "#312e81",
+        crown: false,
+        scoreMult: 1.12,
+        perk: "점수 획득 +12% 보너스"
+      },
+      {
+        id: "royal_gold",
+        name: "로열 골드",
+        price: 1000,
+        hatColor: "#eab308",
+        shirtColor: "#facc15",
+        pantsColor: "#422006",
+        crown: true,
+        scoreMult: 1.2,
+        perk: "👑 황금 왕관 · 점수 +20%"
+      }
+    ];
+
+    const wardrobeState = {
+      coins: 0,
+      unlocked: ["classic_red"],
+      equippedId: "classic_red",
+      previousPhase: "start"
+    };
+
+    function getEquippedCostume() {
+      return COSTUMES.find((c) => c.id === wardrobeState.equippedId) || COSTUMES[0];
+    }
+
+    function openWardrobe() {
+      if (gameState.phase !== "wardrobe") {
+        wardrobeState.previousPhase = gameState.phase;
+        gameState.phase = "wardrobe";
+      }
+      renderWardrobeUI();
+      wardrobeScreenEl.classList.remove("hidden");
+    }
+
+    function closeWardrobe() {
+      wardrobeScreenEl.classList.add("hidden");
+      gameState.phase = wardrobeState.previousPhase || "start";
+      updateHud();
+    }
+
+    function buyOrEquipCostume(costumeId) {
+      const item = COSTUMES.find((c) => c.id === costumeId);
+      if (!item) return;
+
+      const isUnlocked = wardrobeState.unlocked.includes(item.id);
+      if (!isUnlocked) {
+        if (wardrobeState.coins < item.price) return;
+        wardrobeState.coins -= item.price;
+        wardrobeState.unlocked.push(item.id);
+        wardrobeState.equippedId = item.id;
+        spawnParticles(player.x + player.w / 2, player.y + player.h / 2, item.shirtColor, 18);
+        addPopup(player.x + player.w / 2, player.y - 12, `${item.name} 착용!`, "#fde047");
+      } else {
+        wardrobeState.equippedId = item.id;
+      }
+
+      updateHud();
+      renderWardrobeUI();
+    }
+
+    function renderWardrobeUI() {
+      wardrobeCoinCountEl.textContent = wardrobeState.coins.toLocaleString();
+      costumeGridEl.innerHTML = COSTUMES.map((item) => {
+        const unlocked = wardrobeState.unlocked.includes(item.id);
+        const equipped = wardrobeState.equippedId === item.id;
+        const canAfford = wardrobeState.coins >= item.price;
+
+        let btnHtml = "";
+        if (equipped) {
+          btnHtml = `<button type="button" class="costume-action-btn equipped-btn" disabled>✅ 착용 중</button>`;
+        } else if (unlocked) {
+          btnHtml = `<button type="button" class="costume-action-btn equip" data-costume-id="${item.id}">입기</button>`;
+        } else {
+          btnHtml = `<button type="button" class="costume-action-btn buy" data-costume-id="${item.id}" ${
+            canAfford ? "" : "disabled"
+          }>🪙 ${item.price} 코인 구매</button>`;
+        }
+
+        return `
+          <div class="costume-card ${equipped ? "equipped" : ""}">
+            <div class="swatch-row">
+              <span class="swatch" style="background:${item.hatColor}" title="모자"></span>
+              <span class="swatch" style="background:${item.shirtColor}" title="상의"></span>
+              <span class="swatch" style="background:${item.pantsColor}" title="하의"></span>
+            </div>
+            <div class="costume-title">${sanitizeText(item.name)}</div>
+            <div class="costume-perk">${sanitizeText(item.perk)}</div>
+            ${btnHtml}
+          </div>
+        `;
+      }).join("");
+
+      costumeGridEl.querySelectorAll("button[data-costume-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          buyOrEquipCostume(btn.getAttribute("data-costume-id"));
+        });
+      });
+    }
+
+    openWardrobeBtn.addEventListener("click", openWardrobe);
+    startWardrobeBtn.addEventListener("click", openWardrobe);
+    gameoverWardrobeBtn.addEventListener("click", openWardrobe);
+    closeWardrobeBtn.addEventListener("click", closeWardrobe);
+
+    // =========================================================================
+    // 3. 스테이지별 테마 & 난이도 설정
+    // =========================================================================
+    const STAGE_THEMES = [
+      {
+        id: "grassland",
+        name: "햇살 초원",
+        icon: "🌿",
+        subtitle: "푸른 언덕과 순찰 몬스터! 코인을 모아 옷을 사보세요!",
+        skyTop: "#2563eb",
+        skyBottom: "#bae6fd",
+        hillFar: "#4ade80",
+        hillNear: "#16a34a",
+        groundTop: "#22c55e",
+        groundEdge: "#14532d",
+        groundBody: "#92400e",
+        platformTop: "#86efac",
+        platformBody: "#854d0e",
+        brickFill: "#c2410c",
+        brickStroke: "#7c2d12",
+        pitLiquid: null,
+        friction: 0.0008,
+        enemyPrimary: "#a855f7",
+        enemySecondary: "#16a34a"
+      },
+      {
+        id: "desert",
+        name: "황금 사막",
+        icon: "🏜️",
+        subtitle: "넓은 모래 협곡과 좌우 이동 발판! 타이밍을 맞추세요!",
+        skyTop: "#c2410c",
+        skyBottom: "#fde68a",
+        hillFar: "#f59e0b",
+        hillNear: "#d97706",
+        groundTop: "#fbbf24",
+        groundEdge: "#92400e",
+        groundBody: "#b45309",
+        platformTop: "#fef08a",
+        platformBody: "#92400e",
+        brickFill: "#d97706",
+        brickStroke: "#78350f",
+        pitLiquid: "#f97316",
+        friction: 0.0012,
+        enemyPrimary: "#dc2626",
+        enemySecondary: "#ca8a04"
+      },
+      {
+        id: "ice",
+        name: "설산 빙하",
+        icon: "❄️",
+        subtitle: "미끄러운 빙판 & 점프 몬스터! 방향 전환을 미리 하세요!",
+        skyTop: "#090d16",
+        skyBottom: "#38bdf8",
+        hillFar: "#7dd3fc",
+        hillNear: "#bae6fd",
+        groundTop: "#f8fafc",
+        groundEdge: "#38bdf8",
+        groundBody: "#0284c7",
+        platformTop: "#e0f2fe",
+        platformBody: "#0369a1",
+        brickFill: "#38bdf8",
+        brickStroke: "#0c4a6e",
+        pitLiquid: "#0ea5e9",
+        friction: 0.17,
+        enemyPrimary: "#06b6d4",
+        enemySecondary: "#818cf8"
+      },
+      {
+        id: "volcano",
+        name: "용암 성채",
+        icon: "🌋",
+        subtitle: "용암 구덩이, 승강기, 솟구치는 불꽃! 최고 난이도 도전!",
+        skyTop: "#1c0606",
+        skyBottom: "#991b1b",
+        hillFar: "#450a0a",
+        hillNear: "#290808",
+        groundTop: "#57534e",
+        groundEdge: "#ef4444",
+        groundBody: "#1c1917",
+        platformTop: "#fca5a5",
+        platformBody: "#44403c",
+        brickFill: "#7f1d1d",
+        brickStroke: "#450a0a",
+        pitLiquid: "#ef4444",
+        friction: 0.001,
+        enemyPrimary: "#f97316",
+        enemySecondary: "#e11d48"
+      }
+    ];
+
+    function getThemeForStage(stageNum) {
+      return STAGE_THEMES[(stageNum - 1) % STAGE_THEMES.length];
+    }
+
+    // =========================================================================
+    // 4. 게임 상수 및 상태 관리
+    // =========================================================================
+    const WORLD_WIDTH = 900;
+    const WORLD_HEIGHT = 460;
+    const GROUND_Y = 392;
+
+    const GRAVITY = 1550;
+    const MOVE_SPEED = 295;
+    const JUMP_VELOCITY = -625;
+    const DOUBLE_JUMP_VELOCITY = -545;
+
+    const input = {
+      left: false,
+      right: false,
+      jumpPressed: false
+    };
+
+    const gameState = {
+      phase: "start", // "start" | "playing" | "wardrobe" | "gameover"
+      score: 0,
+      lives: 3,
+      stage: 1,
+      theme: STAGE_THEMES[0],
+      stompedCount: 0,
+      cameraX: 0,
+      worldLength: 3100,
+      shakeTimer: 0,
+      shakeMagnitude: 0,
+      flashMessageTimer: 0,
+      flashMessage: "",
+      flashSubMessage: "",
+      timeElapsed: 0
+    };
+
+    const player = {
+      x: 80,
+      y: GROUND_Y - 44,
+      w: 34,
+      h: 44,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      onGround: false,
+      standingPlatform: null,
+      jumpsUsed: 0,
+      invulnTimer: 0,
+      walkCycle: 0
+    };
+
+    let platforms = [];
+    let pits = [];
+    let coins = [];
+    let enemies = [];
+    let hazards = [];
+    let weatherParticles = []; // 눈송이/불씨 등 테마 환경 파티클
+    let flagGoal = null;
+    let particles = [];
+    let popups = [];
+    let bgProps = [];
+
+    function addScorePoints(basePoints) {
+      const mult = getEquippedCostume().scoreMult || 1.0;
+      const gained = Math.round(basePoints * mult);
+      gameState.score += gained;
+      return gained;
+    }
+
+    function collectCoinReward(amount = 1) {
+      wardrobeState.coins += amount;
+      const pts = addScorePoints(100 * amount);
+      updateHud();
+      return pts;
+    }
+
+    function initWeatherParticles(theme) {
+      weatherParticles = [];
+      if (theme.id !== "ice" && theme.id !== "volcano") return;
+      const count = theme.id === "ice" ? 38 : 28;
+      for (let i = 0; i < count; i++) {
+        weatherParticles.push({
+          x: Math.random() * WORLD_WIDTH,
+          y: Math.random() * GROUND_Y,
+          r: theme.id === "ice" ? 2 + Math.random() * 2.5 : 2 + Math.random() * 3,
+          vx: theme.id === "ice" ? -18 - Math.random() * 22 : (Math.random() - 0.5) * 25,
+          vy: theme.id === "ice" ? 32 + Math.random() * 45 : -28 - Math.random() * 40,
+          alpha: 0.45 + Math.random() * 0.45
+        });
+      }
+    }
+
+    function initBackgroundProps(theme, worldLen) {
+      bgProps = [];
+      const count = Math.ceil(worldLen / 230) + 3;
+      for (let i = 0; i < count; i++) {
+        bgProps.push({
+          x: i * 240 + (i % 2) * 55,
+          y: 42 + (i % 3) * 32,
+          scale: 0.75 + (i % 4) * 0.16,
+          variant: i % 3
+        });
+      }
+    }
+
+    function triggerShake(duration = 0.22, magnitude = 7) {
+      gameState.shakeTimer = Math.max(gameState.shakeTimer, duration);
+      gameState.shakeMagnitude = Math.max(gameState.shakeMagnitude, magnitude);
+    }
+
+    function addPopup(x, y, text, color = "#fde047") {
+      popups.push({
+        x,
+        y,
+        vy: -58,
+        text,
+        life: 0.9,
+        maxLife: 0.9,
+        color
+      });
+    }
+
+    function spawnParticles(x, y, color = "#fde047", count = 10) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+        const speed = 70 + Math.random() * 170;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 60,
+          life: 0.45 + Math.random() * 0.25,
+          maxLife: 0.7,
+          color,
+          size: 4 + Math.random() * 4
+        });
+      }
+    }
+
+    function updateHud() {
+      hudScoreEl.textContent = gameState.score.toLocaleString();
+      hudCoinsEl.textContent = wardrobeState.coins.toLocaleString();
+      hudLivesEl.textContent = Math.max(0, gameState.lives);
+      hudStageEl.textContent = `${gameState.stage}단계 · ${gameState.theme.icon} ${gameState.theme.name}`;
+    }
+
+    // =========================================================================
+    // 5. 스테이지별 맞춤 맵 & 난이도 구성
+    // =========================================================================
+    function buildStage(stageNum) {
+      const theme = getThemeForStage(stageNum);
+      gameState.theme = theme;
+
+      const loopCount = Math.floor((stageNum - 1) / STAGE_THEMES.length);
+      const speedScale = 1 + (stageNum - 1) * 0.14;
+      const len = 3000 + (stageNum - 1) * 480;
+
+      gameState.worldLength = len;
+      gameState.cameraX = 0;
+
+      player.x = 80;
+      player.y = GROUND_Y - player.h;
+      player.vx = 0;
+      player.vy = 0;
+      player.facing = 1;
+      player.onGround = false;
+      player.standingPlatform = null;
+      player.jumpsUsed = 0;
+      player.invulnTimer = 0.7;
+
+      platforms = [];
+      pits = [];
+      coins = [];
+      enemies = [];
+      hazards = [];
+      particles = [];
+      popups = [];
+
+      initBackgroundProps(theme, len);
+      initWeatherParticles(theme);
+
+      if (theme.id === "grassland") {
+        pits = [
+          { x: 640, w: 90 },
+          { x: 1340, w: 105 },
+          { x: 2080, w: 115 }
+        ];
+
+        platforms = [
+          { x: 260, y: 285, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 304, y: 285, w: 44, h: 44, type: "brick", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 348, y: 285, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+
+          { x: 820, y: 265, w: 150, h: 24, type: "platform", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 1040, y: 215, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+
+          { x: 1540, y: 285, w: 44, h: 44, type: "brick", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 1584, y: 285, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 1628, y: 285, w: 44, h: 44, type: "brick", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+
+          { x: 1800, y: 240, w: 150, h: 24, type: "platform", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 2290, y: 270, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 }
+        ];
+
+        enemies = [
+          { x: 480, y: GROUND_Y - 34, w: 36, h: 34, vx: -80 * speedScale, vy: 0, minX: 420, maxX: 615, alive: true, squashTimer: 0, kind: "primary", hopTimer: 1.5 },
+          { x: 880, y: 265 - 34, w: 36, h: 34, vx: 70 * speedScale, vy: 0, minX: 825, maxX: 934, alive: true, squashTimer: 0, kind: "secondary", hopTimer: 99 },
+          { x: 1180, y: GROUND_Y - 34, w: 36, h: 34, vx: -95 * speedScale, vy: 0, minX: 1000, maxX: 1315, alive: true, squashTimer: 0, kind: "primary", hopTimer: 1.2 },
+          { x: 1680, y: GROUND_Y - 34, w: 36, h: 34, vx: 100 * speedScale, vy: 0, minX: 1470, maxX: 1780, alive: true, squashTimer: 0, kind: "secondary", hopTimer: 1.4 },
+          { x: 2450, y: GROUND_Y - 34, w: 36, h: 34, vx: -105 * speedScale, vy: 0, minX: 2220, maxX: 2680, alive: true, squashTimer: 0, kind: "primary", hopTimer: 1.1 }
+        ];
+      } else if (theme.id === "desert") {
+        pits = [
+          { x: 560, w: 175 },
+          { x: 1280, w: 195 },
+          { x: 2040, w: 210 },
+          { x: 2740, w: 140 }
+        ];
+
+        platforms = [
+          { x: 250, y: 280, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 294, y: 280, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          {
+            x: 590, y: 295, w: 110, h: 22, type: "moving",
+            moveAxis: "x", basePos: 645, range: 65, speed: 1.7 * speedScale, phase: 0, dx: 0, dy: 0
+          },
+          { x: 860, y: 245, w: 130, h: 24, type: "platform", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 1045, y: 195, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          {
+            x: 1320, y: 285, w: 110, h: 22, type: "moving",
+            moveAxis: "x", basePos: 1375, range: 75, speed: 2.0 * speedScale, phase: 1.4, dx: 0, dy: 0
+          },
+          { x: 1620, y: 270, w: 44, h: 44, type: "brick", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 1664, y: 270, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 1708, y: 270, w: 44, h: 44, type: "brick", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          {
+            x: 2080, y: 275, w: 110, h: 22, type: "moving",
+            moveAxis: "x", basePos: 2145, range: 85, speed: 2.2 * speedScale, phase: 0.7, dx: 0, dy: 0
+          },
+          { x: 2420, y: 240, w: 140, h: 24, type: "platform", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 2468, y: 155, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 }
+        ];
+
+        enemies = [
+          { x: 430, y: GROUND_Y - 34, w: 36, h: 34, vx: -95 * speedScale, vy: 0, minX: 370, maxX: 540, alive: true, squashTimer: 0, kind: "primary", hopTimer: 1.1 },
+          { x: 920, y: GROUND_Y - 34, w: 36, h: 34, vx: 110 * speedScale, vy: 0, minX: 770, maxX: 1250, alive: true, squashTimer: 0, kind: "secondary", hopTimer: 1.3 },
+          { x: 1750, y: GROUND_Y - 34, w: 36, h: 34, vx: -115 * speedScale, vy: 0, minX: 1510, maxX: 2010, alive: true, squashTimer: 0, kind: "primary", hopTimer: 1.0 },
+          { x: 2470, y: 240 - 34, w: 36, h: 34, vx: 85 * speedScale, vy: 0, minX: 2425, maxX: 2524, alive: true, squashTimer: 0, kind: "secondary", hopTimer: 99 },
+          { x: 2560, y: GROUND_Y - 34, w: 36, h: 34, vx: -120 * speedScale, vy: 0, minX: 2280, maxX: 2710, alive: true, squashTimer: 0, kind: "primary", hopTimer: 1.2 }
+        ];
+      } else if (theme.id === "ice") {
+        pits = [
+          { x: 580, w: 125 },
+          { x: 1180, w: 140 },
+          { x: 1850, w: 150 },
+          { x: 2520, w: 155 },
+          { x: 3150, w: 135 }
+        ];
+
+        platforms = [
+          { x: 240, y: 285, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 380, y: 235, w: 120, h: 22, type: "platform", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 780, y: 280, w: 44, h: 44, type: "brick", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 824, y: 280, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 960, y: 215, w: 130, h: 22, type: "platform", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          {
+            x: 1380, y: 275, w: 105, h: 22, type: "moving",
+            moveAxis: "x", basePos: 1460, range: 80, speed: 2.1 * speedScale, phase: 0.4, dx: 0, dy: 0
+          },
+          { x: 1650, y: 235, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 1694, y: 235, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 2070, y: 280, w: 120, h: 22, type: "platform", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 2260, y: 215, w: 120, h: 22, type: "platform", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 2300, y: 135, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 2780, y: 265, w: 140, h: 22, type: "platform", hit: false, bumpOffset: 0, dx: 0, dy: 0 }
+        ];
+
+        enemies = [
+          { x: 460, y: GROUND_Y - 34, w: 36, h: 34, vx: -115 * speedScale, vy: 0, minX: 340, maxX: 555, alive: true, squashTimer: 0, kind: "primary", hopTimer: 0.9 },
+          { x: 910, y: GROUND_Y - 34, w: 36, h: 34, vx: 120 * speedScale, vy: 0, minX: 735, maxX: 1155, alive: true, squashTimer: 0, kind: "secondary", hopTimer: 1.1 },
+          { x: 1580, y: GROUND_Y - 34, w: 36, h: 34, vx: -125 * speedScale, vy: 0, minX: 1350, maxX: 1825, alive: true, squashTimer: 0, kind: "primary", hopTimer: 0.85 },
+          { x: 2220, y: GROUND_Y - 34, w: 36, h: 34, vx: 130 * speedScale, vy: 0, minX: 2030, maxX: 2495, alive: true, squashTimer: 0, kind: "secondary", hopTimer: 1.0 },
+          { x: 2820, y: 265 - 34, w: 36, h: 34, vx: -95 * speedScale, vy: 0, minX: 2785, maxX: 2884, alive: true, squashTimer: 0, kind: "primary", hopTimer: 99 },
+          { x: 2940, y: GROUND_Y - 34, w: 36, h: 34, vx: -135 * speedScale, vy: 0, minX: 2700, maxX: 3120, alive: true, squashTimer: 0, kind: "secondary", hopTimer: 0.95 }
+        ];
+      } else {
+        pits = [
+          { x: 520, w: 145 },
+          { x: 1090, w: 185 },
+          { x: 1740, w: 175 },
+          { x: 2390, w: 195 },
+          { x: 3060, w: 170 },
+          { x: 3650, w: 150 }
+        ];
+
+        platforms = [
+          { x: 240, y: 280, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 284, y: 280, w: 44, h: 44, type: "brick", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          {
+            x: 740, y: 270, w: 110, h: 22, type: "moving",
+            moveAxis: "y", basePos: 265, range: 65, speed: 2.1 * speedScale, phase: 0, dx: 0, dy: 0
+          },
+          { x: 910, y: 200, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          {
+            x: 1125, y: 285, w: 110, h: 22, type: "moving",
+            moveAxis: "x", basePos: 1182, range: 70, speed: 2.3 * speedScale, phase: 0.8, dx: 0, dy: 0
+          },
+          { x: 1440, y: 265, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 1484, y: 265, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          {
+            x: 1980, y: 265, w: 110, h: 22, type: "moving",
+            moveAxis: "y", basePos: 260, range: 70, speed: 2.4 * speedScale, phase: 1.5, dx: 0, dy: 0
+          },
+          { x: 2160, y: 210, w: 135, h: 22, type: "platform", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          {
+            x: 2430, y: 280, w: 105, h: 22, type: "moving",
+            moveAxis: "x", basePos: 2487, range: 75, speed: 2.5 * speedScale, phase: 0.2, dx: 0, dy: 0
+          },
+          { x: 2770, y: 255, w: 44, h: 44, type: "brick", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 2814, y: 255, w: 44, h: 44, type: "question", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 2858, y: 255, w: 44, h: 44, type: "brick", hit: false, bumpOffset: 0, dx: 0, dy: 0 },
+          { x: 3320, y: 240, w: 150, h: 22, type: "platform", hit: false, bumpOffset: 0, dx: 0, dy: 0 }
+        ];
+
+        hazards = [
+          { x: 592, baseY: GROUND_Y + 24, y: GROUND_Y + 24, r: 14, jumpHeight: 175, speed: 2.3 * speedScale, phase: 0.2 },
+          { x: 1827, baseY: GROUND_Y + 24, y: GROUND_Y + 24, r: 14, jumpHeight: 185, speed: 2.6 * speedScale, phase: 1.7 },
+          { x: 3145, baseY: GROUND_Y + 24, y: GROUND_Y + 24, r: 14, jumpHeight: 190, speed: 2.8 * speedScale, phase: 0.9 }
+        ];
+
+        enemies = [
+          { x: 420, y: GROUND_Y - 34, w: 36, h: 34, vx: -120 * speedScale, vy: 0, minX: 335, maxX: 495, alive: true, squashTimer: 0, kind: "primary", hopTimer: 0.8 },
+          { x: 960, y: GROUND_Y - 34, w: 36, h: 34, vx: 125 * speedScale, vy: 0, minX: 690, maxX: 1065, alive: true, squashTimer: 0, kind: "secondary", hopTimer: 1.0 },
+          { x: 1580, y: GROUND_Y - 34, w: 36, h: 34, vx: -135 * speedScale, vy: 0, minX: 1300, maxX: 1715, alive: true, squashTimer: 0, kind: "primary", hopTimer: 0.85 },
+          { x: 2220, y: 210 - 34, w: 36, h: 34, vx: 105 * speedScale, vy: 0, minX: 2165, maxX: 2259, alive: true, squashTimer: 0, kind: "secondary", hopTimer: 99 },
+          { x: 2900, y: GROUND_Y - 34, w: 36, h: 34, vx: -140 * speedScale, vy: 0, minX: 2610, maxX: 3035, alive: true, squashTimer: 0, kind: "primary", hopTimer: 0.9 },
+          { x: 3440, y: GROUND_Y - 34, w: 36, h: 34, vx: 145 * speedScale, vy: 0, minX: 3255, maxX: 3625, alive: true, squashTimer: 0, kind: "secondary", hopTimer: 0.8 }
+        ];
+      }
+
+      if (loopCount >= 1) {
+        enemies.push({
+          x: len - 540,
+          y: GROUND_Y - 34,
+          w: 36,
+          h: 34,
+          vx: -145 * speedScale,
+          vy: 0,
+          minX: len - 720,
+          maxX: len - 320,
+          alive: true,
+          squashTimer: 0,
+          kind: "secondary",
+          hopTimer: 0.9
+        });
+      }
+
+      let coinIdx = 0;
+      for (const blk of platforms) {
+        if (blk.type === "question" || blk.type === "brick") {
+          coins.push({
+            x: blk.x + blk.w / 2,
+            y: blk.y - 44,
+            r: 12,
+            collected: false,
+            bobPhase: coinIdx++ * 0.5
+          });
+        } else if (blk.type === "platform") {
+          coins.push({
+            x: blk.x + blk.w * 0.3,
+            y: blk.y - 38,
+            r: 12,
+            collected: false,
+            bobPhase: coinIdx++ * 0.5
+          });
+          coins.push({
+            x: blk.x + blk.w * 0.7,
+            y: blk.y - 38,
+            r: 12,
+            collected: false,
+            bobPhase: coinIdx++ * 0.5
+          });
+        }
+      }
+
+      for (const pit of pits) {
+        coins.push({
+          x: pit.x + pit.w / 2,
+          y: GROUND_Y - 115,
+          r: 12,
+          collected: false,
+          bobPhase: coinIdx++ * 0.5
+        });
+      }
+
+      flagGoal = {
+        x: len - 170,
+        y: GROUND_Y - 175,
+        h: 175
+      };
+
+      gameState.flashMessage = `STAGE ${stageNum} · ${theme.icon} ${theme.name}`;
+      gameState.flashSubMessage = theme.subtitle;
+      gameState.flashMessageTimer = 2.0;
+      updateHud();
+    }
+
+    function startNewGame() {
+      gameState.phase = "playing";
+      gameState.score = 0;
+      gameState.lives = 3;
+      gameState.stage = 1;
+      gameState.stompedCount = 0;
+      hasSavedCurrentRun = false;
+      saveStatusEl.textContent = "";
+      saveScoreBtn.disabled = false;
+      nicknameInput.value = "";
+
+      startScreenEl.classList.add("hidden");
+      wardrobeScreenEl.classList.add("hidden");
+      gameoverScreenEl.classList.add("hidden");
+
+      buildStage(1);
+    }
+
+    function triggerGameOver() {
+      gameState.phase = "gameover";
+      triggerShake(0.35, 10);
+      finalScoreEl.textContent = gameState.score.toLocaleString();
+      gameoverSummaryEl.textContent = `도달 단계: ${gameState.stage}단계 (${gameState.theme.name}) · 처치 몬스터: ${gameState.stompedCount}마리`;
+      gameoverScreenEl.classList.remove("hidden");
+      fetchRanking();
+    }
+
+    function damagePlayer(reasonText = "아야! (-1 ❤️)") {
+      if (player.invulnTimer > 0 || gameState.phase !== "playing") return;
+
+      gameState.lives -= 1;
+      updateHud();
+      triggerShake(0.28, 8);
+      spawnParticles(player.x + player.w / 2, player.y + player.h / 2, "#f87171", 14);
+      addPopup(player.x + player.w / 2, player.y - 8, reasonText, "#fca5a5");
+
+      if (gameState.lives <= 0) {
+        triggerGameOver();
+        return;
+      }
+
+      player.invulnTimer = 1.45;
+      player.vy = -340;
+    }
+
+    function handlePitFall() {
+      if (gameState.phase !== "playing") return;
+      gameState.lives -= 1;
+      updateHud();
+      triggerShake(0.3, 9);
+
+      const fallMsg = gameState.theme.id === "volcano" ? "용암 추락! (-1 ❤️)" : "구덩이 주의! (-1 ❤️)";
+      addPopup(Math.max(40, player.x), GROUND_Y - 45, fallMsg, "#fca5a5");
+
+      if (gameState.lives <= 0) {
+        triggerGameOver();
+        return;
+      }
+
+      let safeX = Math.max(60, player.x - 160);
+      while (isOverPit(safeX + player.w / 2) && safeX > 60) {
+        safeX -= 40;
+      }
+      player.x = safeX;
+      player.y = 140;
+      player.vx = 0;
+      player.vy = 0;
+      player.standingPlatform = null;
+      player.jumpsUsed = 0;
+      player.invulnTimer = 1.5;
+    }
+
+    // =========================================================================
+    // 6. 물리 / 충돌 / 업데이트 로직
+    // =========================================================================
+    function isOverPit(xCenter) {
+      return pits.some((pit) => xCenter > pit.x + 8 && xCenter < pit.x + pit.w - 8);
+    }
+
+    function updateWeather(dt) {
+      const theme = gameState.theme;
+      for (const wp of weatherParticles) {
+        wp.x += wp.vx * dt;
+        wp.y += wp.vy * dt;
+        if (theme.id === "ice") {
+          if (wp.y > GROUND_Y) wp.y = -10;
+          if (wp.x < 0) wp.x = WORLD_WIDTH;
+        } else if (theme.id === "volcano") {
+          if (wp.y < 0) wp.y = GROUND_Y;
+          if (wp.x < 0) wp.x = WORLD_WIDTH;
+          if (wp.x > WORLD_WIDTH) wp.x = 0;
+        }
+      }
+    }
+
+    function updatePlaying(dt) {
+      gameState.timeElapsed += dt;
+      updateWeather(dt);
+
+      if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+      if (gameState.shakeTimer > 0) gameState.shakeTimer = Math.max(0, gameState.shakeTimer - dt);
+      if (gameState.flashMessageTimer > 0) {
+        gameState.flashMessageTimer = Math.max(0, gameState.flashMessageTimer - dt);
+      }
+
+      for (const blk of platforms) {
+        blk.dx = 0;
+        blk.dy = 0;
+        if (blk.bumpOffset < 0) {
+          blk.bumpOffset = Math.min(0, blk.bumpOffset + 190 * dt);
+        }
+        if (blk.type === "moving") {
+          blk.phase += blk.speed * dt;
+          if (blk.moveAxis === "x") {
+            const nextX = blk.basePos - blk.w / 2 + Math.sin(blk.phase) * blk.range;
+            blk.dx = nextX - blk.x;
+            blk.x = nextX;
+          } else if (blk.moveAxis === "y") {
+            const nextY = blk.basePos + Math.sin(blk.phase) * blk.range;
+            blk.dy = nextY - blk.y;
+            blk.y = nextY;
+          }
+        }
+      }
+
+      if (player.onGround && player.standingPlatform) {
+        player.x += player.standingPlatform.dx;
+        player.y += player.standingPlatform.dy;
+      }
+
+      let dir = 0;
+      if (input.left) dir -= 1;
+      if (input.right) dir += 1;
+
+      const isIceGround = gameState.theme.id === "ice" && player.onGround && !player.standingPlatform;
+
+      if (dir !== 0) {
+        if (isIceGround) {
+          player.vx += (dir * MOVE_SPEED - player.vx) * Math.min(1, dt * 6.5);
+        } else {
+          player.vx = dir * MOVE_SPEED;
+        }
+        player.facing = dir;
+        if (player.onGround) {
+          player.walkCycle += dt * 13;
+        }
+      } else {
+        const frictionFactor = isIceGround ? gameState.theme.friction : 0.0008;
+        player.vx *= Math.pow(frictionFactor, dt);
+        if (Math.abs(player.vx) < 8) player.vx = 0;
+        player.walkCycle = 0;
+      }
+
+      if (input.jumpPressed) {
+        input.jumpPressed = false;
+        if (player.onGround) {
+          player.vy = JUMP_VELOCITY;
+          player.onGround = false;
+          player.standingPlatform = null;
+          player.jumpsUsed = 1;
+          spawnParticles(player.x + player.w / 2, player.y + player.h, "#ffffff", 6);
+        } else if (player.jumpsUsed < 2) {
+          player.vy = DOUBLE_JUMP_VELOCITY;
+          player.jumpsUsed = 2;
+          spawnParticles(player.x + player.w / 2, player.y + player.h, "#fde047", 8);
+          addPopup(player.x + player.w / 2, player.y - 6, "2단 점프!", "#bae6fd");
+        }
+      }
+
+      player.vy += GRAVITY * dt;
+      if (player.vy > 920) player.vy = 920;
+
+      player.x += player.vx * dt;
+      if (player.x < 0) player.x = 0;
+      if (player.x + player.w > gameState.worldLength) {
+        player.x = gameState.worldLength - player.w;
+      }
+
+      for (const blk of platforms) {
+        if (
+          player.x + player.w > blk.x &&
+          player.x < blk.x + blk.w &&
+          player.y + player.h > blk.y + 5 &&
+          player.y < blk.y + blk.h - 5
+        ) {
+          if (player.vx > 0) {
+            player.x = blk.x - player.w;
+            player.vx = 0;
+          } else if (player.vx < 0) {
+            player.x = blk.x + blk.w;
+            player.vx = 0;
+          }
+        }
+      }
+
+      const prevBottom = player.y + player.h;
+      const prevTop = player.y;
+      player.y += player.vy * dt;
+      player.onGround = false;
+      player.standingPlatform = null;
+
+      if (player.vy >= 0) {
+        for (const blk of platforms) {
+          const withinX = player.x + player.w - 5 > blk.x && player.x + 5 < blk.x + blk.w;
+          if (withinX && prevBottom <= blk.y + 14 && player.y + player.h >= blk.y) {
+            player.y = blk.y - player.h;
+            player.vy = 0;
+            player.onGround = true;
+            player.standingPlatform = blk;
+            player.jumpsUsed = 0;
+          }
+        }
+      }
+
+      if (player.vy < 0) {
+        for (const blk of platforms) {
+          const withinX = player.x + player.w - 5 > blk.x && player.x + 5 < blk.x + blk.w;
+          if (withinX && prevTop >= blk.y + blk.h - 10 && player.y <= blk.y + blk.h) {
+            player.y = blk.y + blk.h;
+            player.vy = 60;
+            blk.bumpOffset = -9;
+
+            if (blk.type === "question" && !blk.hit) {
+              blk.hit = true;
+              wardrobeState.coins += 2;
+              const pts = addScorePoints(150 + (gameState.stage - 1) * 25);
+              updateHud();
+              spawnParticles(blk.x + blk.w / 2, blk.y, "#fde047", 12);
+              addPopup(blk.x + blk.w / 2, blk.y - 12, `+${pts} · +2🪙`, "#fde047");
+            } else if (blk.type === "brick") {
+              const pts = addScorePoints(50);
+              updateHud();
+              spawnParticles(blk.x + blk.w / 2, blk.y + blk.h / 2, "#d97706", 6);
+              addPopup(blk.x + blk.w / 2, blk.y - 10, `+${pts}`, "#fed7aa");
+            }
+          }
+        }
+      }
+
+      const centerX = player.x + player.w / 2;
+      if (!isOverPit(centerX) && player.y + player.h >= GROUND_Y) {
+        player.y = GROUND_Y - player.h;
+        player.vy = 0;
+        player.onGround = true;
+        player.standingPlatform = null;
+        player.jumpsUsed = 0;
+      }
+
+      if (player.y > WORLD_HEIGHT + 30) {
+        handlePitFall();
+      }
+
+      for (const coin of coins) {
+        if (coin.collected) continue;
+        coin.bobPhase += dt * 4.5;
+        const bobY = coin.y + Math.sin(coin.bobPhase) * 4;
+        const dx = centerX - coin.x;
+        const dy = player.y + player.h / 2 - bobY;
+        if (dx * dx + dy * dy < (coin.r + 20) * (coin.r + 20)) {
+          coin.collected = true;
+          const pts = collectCoinReward(1);
+          spawnParticles(coin.x, bobY, "#fde047", 8);
+          addPopup(coin.x, bobY - 10, `+${pts} 🪙`, "#fde047");
+        }
+      }
+
+      for (const hz of hazards) {
+        hz.phase += hz.speed * dt;
+        const wave = Math.max(0, Math.sin(hz.phase));
+        hz.y = hz.baseY - Math.pow(wave, 1.4) * hz.jumpHeight;
+
+        const dx = centerX - hz.x;
+        const dy = player.y + player.h / 2 - hz.y;
+        if (dx * dx + dy * dy < (hz.r + 14) * (hz.r + 14)) {
+          damagePlayer("불꽃 화상! (-1 ❤️)");
+        }
+      }
+
+      for (const enemy of enemies) {
+        if (!enemy.alive) {
+          if (enemy.squashTimer > 0) enemy.squashTimer -= dt;
+          continue;
+        }
+
+        enemy.x += enemy.vx * dt;
+        if (enemy.x <= enemy.minX) {
+          enemy.x = enemy.minX;
+          enemy.vx = Math.abs(enemy.vx);
+        } else if (enemy.x + enemy.w >= enemy.maxX) {
+          enemy.x = enemy.maxX - enemy.w;
+          enemy.vx = -Math.abs(enemy.vx);
+        }
+
+        // 점프 순찰 패턴 (high stage / hopper enemies)
+        if (enemy.hopTimer < 90) {
+          enemy.hopTimer -= dt;
+          const baseGroundY =
+            platforms.find(
+              (p) =>
+                p.type === "platform" &&
+                enemy.x + enemy.w / 2 > p.x &&
+                enemy.x + enemy.w / 2 < p.x + p.w &&
+                Math.abs(enemy.y + enemy.h - p.y) < 12
+            )?.y ?? GROUND_Y;
+
+          if (enemy.hopTimer <= 0 && enemy.y + enemy.h >= baseGroundY - 1) {
+            enemy.vy = -340;
+            enemy.hopTimer = 1.65;
+          }
+          enemy.vy += GRAVITY * 0.85 * dt;
+          enemy.y += enemy.vy * dt;
+          if (enemy.y + enemy.h >= baseGroundY) {
+            enemy.y = baseGroundY - enemy.h;
+            enemy.vy = 0;
+          }
+        }
+
+        const overlapX = player.x + player.w - 4 > enemy.x && player.x + 4 < enemy.x + enemy.w;
+        const overlapY = player.y + player.h > enemy.y && player.y < enemy.y + enemy.h;
+
+        if (overlapX && overlapY) {
+          const stomping = player.vy > 0 && prevBottom <= enemy.y + enemy.h * 0.6;
+          if (stomping) {
+            enemy.alive = false;
+            enemy.squashTimer = 0.28;
+            player.vy = -445;
+            player.jumpsUsed = 1;
+            wardrobeState.coins += 1;
+            const stompScore = addScorePoints(200 + (gameState.stage - 1) * 50);
+            gameState.stompedCount += 1;
+            updateHud();
+            triggerShake(0.14, 4);
+            spawnParticles(enemy.x + enemy.w / 2, enemy.y + enemy.h / 2, gameState.theme.enemyPrimary, 12);
+            addPopup(enemy.x + enemy.w / 2, enemy.y - 10, `밟기! +${stompScore} +1🪙`, "#d8b4fe");
+          } else {
+            damagePlayer("몬스터 충돌! (-1 ❤️)");
+          }
+        }
+      }
+
+      if (
+        flagGoal &&
+        player.x + player.w >= flagGoal.x - 10 &&
+        player.x <= flagGoal.x + 30 &&
+        player.y + player.h >= flagGoal.y
+      ) {
+        wardrobeState.coins += 5;
+        const bonus = addScorePoints(500 * gameState.stage);
+        gameState.stage += 1;
+        updateHud();
+        spawnParticles(flagGoal.x, flagGoal.y + 40, "#4ade80", 22);
+        addPopup(flagGoal.x, flagGoal.y + 10, `클리어 +${bonus} · +5🪙!`, "#86efac");
+        buildStage(gameState.stage);
+      }
+
+      const targetCamX = Math.max(
+        0,
+        Math.min(gameState.worldLength - WORLD_WIDTH, player.x - WORLD_WIDTH * 0.34)
+      );
+      gameState.cameraX += (targetCamX - gameState.cameraX) * Math.min(1, dt * 8);
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 520 * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const pop = popups[i];
+        pop.y += pop.vy * dt;
+        pop.life -= dt;
+        if (pop.life <= 0) popups.splice(i, 1);
+      }
+    }
+
+    // =========================================================================
+    // 7. 테마 그래픽 및 코스튬 캐릭터 렌더링
+    // =========================================================================
+    function drawScene() {
+      const theme = gameState.theme;
+      ctx.save();
+
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+      skyGrad.addColorStop(0, theme.skyTop);
+      skyGrad.addColorStop(1, theme.skyBottom);
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+
+      drawSkyAmbience(theme);
+
+      // 화면 흔들림 적용
+      let shakeX = 0;
+      let shakeY = 0;
+      if (gameState.shakeTimer > 0) {
+        shakeX = (Math.random() - 0.5) * 2 * gameState.shakeMagnitude;
+        shakeY = (Math.random() - 0.5) * 2 * gameState.shakeMagnitude;
+      }
+
+      ctx.translate(-gameState.cameraX + shakeX, shakeY);
+
+      // 다층 원경/중경 언덕 및 테마 소품
+      drawParallaxHills(theme);
+      drawThemeBackgroundProps(theme);
+
+      // 바닥 & 구덩이 액체
+      let cursorX = 0;
+      const sortedPits = [...pits].sort((a, b) => a.x - b.x);
+      for (const pit of sortedPits) {
+        if (pit.x > cursorX) {
+          drawGroundSegment(cursorX, pit.x - cursorX, theme);
+        }
+        if (theme.pitLiquid) {
+          drawPitLiquid(pit.x, pit.w, theme);
+        }
+        cursorX = pit.x + pit.w;
+      }
+      if (cursorX < gameState.worldLength) {
+        drawGroundSegment(cursorX, gameState.worldLength - cursorX, theme);
+      }
+
+      // 블록 & 이동 발판
+      for (const blk of platforms) {
+        const drawY = blk.y + (blk.bumpOffset || 0);
+        if (blk.type === "platform" || blk.type === "moving") {
+          ctx.fillStyle = theme.platformBody;
+          ctx.fillRect(blk.x, drawY, blk.w, blk.h);
+          ctx.fillStyle = theme.platformTop;
+          ctx.fillRect(blk.x, drawY, blk.w, 7);
+          ctx.strokeStyle = "rgba(0,0,0,0.45)";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(blk.x, drawY, blk.w, blk.h);
+
+          if (blk.type === "moving") {
+            ctx.fillStyle = "#0f172a";
+            ctx.font = "900 11px sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(blk.moveAxis === "x" ? "◀ ▶" : "▲ ▼", blk.x + blk.w / 2, drawY + blk.h / 2 + 2);
+          }
+        } else if (blk.type === "question") {
+          ctx.fillStyle = blk.hit ? "#9ca3af" : "#facc15";
+          ctx.fillRect(blk.x, drawY, blk.w, blk.h);
+          ctx.strokeStyle = blk.hit ? "#4b5563" : "#a16207";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(blk.x + 1.5, drawY + 1.5, blk.w - 3, blk.h - 3);
+
+          ctx.fillStyle = blk.hit ? "#374151" : "#78350f";
+          ctx.font = "900 22px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(blk.hit ? "•" : "?", blk.x + blk.w / 2, drawY + blk.h / 2 + 1);
+        } else {
+          ctx.fillStyle = theme.brickFill;
+          ctx.fillRect(blk.x, drawY, blk.w, blk.h);
+          ctx.strokeStyle = theme.brickStroke;
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(blk.x, drawY, blk.w, blk.h);
+          ctx.beginPath();
+          ctx.moveTo(blk.x, drawY + blk.h / 2);
+          ctx.lineTo(blk.x + blk.w, drawY + blk.h / 2);
+          ctx.moveTo(blk.x + blk.w / 2, drawY);
+          ctx.lineTo(blk.x + blk.w / 2, drawY + blk.h / 2);
+          ctx.stroke();
+        }
+      }
+
+      // 코인
+      for (const coin of coins) {
+        if (coin.collected) continue;
+        const bobY = coin.y + Math.sin(coin.bobPhase) * 4;
+        ctx.fillStyle = "#facc15";
+        ctx.beginPath();
+        ctx.ellipse(coin.x, bobY, coin.r * 0.78, coin.r, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#ca8a04";
+        ctx.stroke();
+
+        ctx.fillStyle = "#fef9c3";
+        ctx.fillRect(coin.x - 2, bobY - 6, 4, 12);
+      }
+
+      // 용암 불꽃 장애물
+      for (const hz of hazards) {
+        ctx.save();
+        ctx.fillStyle = "#f97316";
+        ctx.beginPath();
+        ctx.arc(hz.x, hz.y, hz.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.arc(hz.x, hz.y, hz.r * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 골인 깃발
+      if (flagGoal) {
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillRect(flagGoal.x, flagGoal.y, 6, flagGoal.h);
+        ctx.fillStyle = "#22c55e";
+        ctx.beginPath();
+        ctx.moveTo(flagGoal.x + 6, flagGoal.y + 6);
+        ctx.lineTo(flagGoal.x + 52, flagGoal.y + 24);
+        ctx.lineTo(flagGoal.x + 6, flagGoal.y + 42);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 몬스터
+      for (const enemy of enemies) {
+        if (!enemy.alive && enemy.squashTimer <= 0) continue;
+
+        ctx.save();
+        if (!enemy.alive) {
+          ctx.translate(enemy.x + enemy.w / 2, enemy.y + enemy.h);
+          ctx.scale(1.2, 0.25);
+          ctx.translate(-(enemy.x + enemy.w / 2), -(enemy.y + enemy.h));
+        }
+
+        ctx.fillStyle = enemy.kind === "secondary" ? theme.enemySecondary : theme.enemyPrimary;
+        ctx.beginPath();
+        ctx.roundRect(enemy.x, enemy.y, enemy.w, enemy.h, 10);
+        ctx.fill();
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(enemy.x + 7, enemy.y + 8, 7, 8);
+        ctx.fillRect(enemy.x + 21, enemy.y + 8, 7, 8);
+        ctx.fillStyle = "#090d16";
+        ctx.fillRect(enemy.x + 9, enemy.y + 10, 4, 5);
+        ctx.fillRect(enemy.x + 23, enemy.y + 10, 4, 5);
+
+        ctx.restore();
+      }
+
+      // 플레이어 (착용 중인 코스튬 반영)
+      const blinkSkip = player.invulnTimer > 0 && Math.floor(player.invulnTimer * 18) % 2 === 0;
+      if (!blinkSkip) {
+        drawPlayer(getEquippedCostume());
+      }
+
+      // 파티클 & 팝업
+      for (const pt of particles) {
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
+      }
+      ctx.globalAlpha = 1;
+
+      for (const pop of popups) {
+        ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+        ctx.font = "900 15px sans-serif";
+        ctx.textAlign = "center";
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 4;
+        ctx.strokeText(pop.text, pop.x, pop.y);
+        ctx.fillStyle = pop.color;
+        ctx.fillText(pop.text, pop.x, pop.y);
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.restore();
+
+      // 화면 고정 날씨 파티클 (눈 / 용암 불씨)
+      drawWeatherParticles();
+
+      // 스테이지 시작 배너
+      if (gameState.flashMessageTimer > 0 && gameState.phase === "playing") {
+        ctx.save();
+        ctx.fillStyle = "rgba(15, 23, 42, 0.84)";
+        ctx.beginPath();
+        ctx.roundRect(WORLD_WIDTH / 2 - 220, 24, 440, 62, 14);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(253, 224, 71, 0.55)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = "#fde047";
+        ctx.font = "900 18px sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(gameState.flashMessage, WORLD_WIDTH / 2, 45);
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "700 12.5px sans-serif";
+        ctx.fillText(gameState.flashSubMessage, WORLD_WIDTH / 2, 68);
+        ctx.restore();
+      }
+    }
+
+    function drawSkyAmbience(theme) {
+      if (theme.id === "grassland") {
+        ctx.fillStyle = "rgba(254, 240, 138, 0.92)";
+        ctx.beginPath();
+        ctx.arc(790, 68, 32, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (theme.id === "desert") {
+        ctx.fillStyle = "rgba(254, 215, 170, 0.78)";
+        ctx.beginPath();
+        ctx.arc(750, 92, 50, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (theme.id === "ice") {
+        ctx.fillStyle = "rgba(52, 211, 153, 0.2)";
+        ctx.beginPath();
+        ctx.ellipse(450, 76, 390, 36, -0.07, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        for (let i = 0; i < 20; i++) {
+          ctx.fillRect((i * 97) % WORLD_WIDTH, 18 + ((i * 43) % 130), 2.5, 2.5);
+        }
+      } else if (theme.id === "volcano") {
+        ctx.fillStyle = "rgba(248, 113, 113, 0.34)";
+        ctx.beginPath();
+        ctx.arc(760, 78, 42, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawParallaxHills(theme) {
+      ctx.save();
+      const scrollFar = gameState.cameraX * 0.2;
+      const scrollNear = gameState.cameraX * 0.42;
+
+      ctx.fillStyle = theme.hillFar;
+      ctx.globalAlpha = 0.35;
+      for (let i = -1; i < 16; i++) {
+        const hx = i * 260 + scrollFar;
+        ctx.beginPath();
+        ctx.arc(hx + 130, GROUND_Y, 150, Math.PI, 0);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = theme.hillNear;
+      ctx.globalAlpha = 0.42;
+      for (let i = -1; i < 16; i++) {
+        const hx = i * 310 + scrollNear;
+        ctx.beginPath();
+        ctx.arc(hx + 155, GROUND_Y, 120, Math.PI, 0);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawThemeBackgroundProps(theme) {
+      for (const p of bgProps) {
+        const px = p.x + gameState.cameraX * 0.32;
+        if (theme.id === "grassland") {
+          ctx.save();
+          ctx.translate(px, p.y);
+          ctx.scale(p.scale, p.scale);
+          ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+          ctx.beginPath();
+          ctx.arc(0, 0, 22, 0, Math.PI * 2);
+          ctx.arc(20, -6, 26, 0, Math.PI * 2);
+          ctx.arc(44, 0, 20, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (theme.id === "desert") {
+          const size = 85 + p.variant * 32;
+          ctx.fillStyle = "rgba(180, 83, 9, 0.32)";
+          ctx.beginPath();
+          ctx.moveTo(px, GROUND_Y);
+          ctx.lineTo(px + size * 0.7, GROUND_Y - size);
+          ctx.lineTo(px + size * 1.4, GROUND_Y);
+          ctx.closePath();
+          ctx.fill();
+        } else if (theme.id === "ice") {
+          ctx.fillStyle = "rgba(224, 242, 254, 0.24)";
+          ctx.beginPath();
+          ctx.moveTo(px, GROUND_Y);
+          ctx.lineTo(px + 55, GROUND_Y - 125 * p.scale);
+          ctx.lineTo(px + 110, GROUND_Y);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillStyle = "rgba(69, 10, 10, 0.42)";
+          ctx.fillRect(px, 0, 34, GROUND_Y);
+        }
+      }
+    }
+
+    function drawWeatherParticles() {
+      const theme = gameState.theme;
+      if (theme.id !== "ice" && theme.id !== "volcano") return;
+      ctx.save();
+      for (const wp of weatherParticles) {
+        ctx.globalAlpha = wp.alpha;
+        ctx.fillStyle = theme.id === "ice" ? "#ffffff" : "#fb923c";
+        ctx.beginPath();
+        ctx.arc(wp.x, wp.y, wp.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawGroundSegment(x, w, theme) {
+      ctx.fillStyle = theme.groundTop;
+      ctx.fillRect(x, GROUND_Y, w, 14);
+      ctx.fillStyle = theme.groundBody;
+      ctx.fillRect(x, GROUND_Y + 14, w, WORLD_HEIGHT - GROUND_Y);
+      ctx.fillStyle = theme.groundEdge;
+      ctx.fillRect(x, GROUND_Y, w, 3);
+    }
+
+    function drawPitLiquid(x, w, theme) {
+      const waveOffset = Math.sin(gameState.timeElapsed * 5 + x) * 3;
+      ctx.fillStyle = theme.pitLiquid;
+      ctx.fillRect(x, GROUND_Y + 28 + waveOffset, w, WORLD_HEIGHT - GROUND_Y);
+    }
+
+    function drawPlayer(costume) {
+      const cx = player.x + player.w / 2;
+      const cy = player.y + player.h / 2;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(player.facing, 1);
+
+      const legSwing = player.onGround ? Math.sin(player.walkCycle) * 5 : 4;
+
+      // 바지
+      ctx.fillStyle = costume.pantsColor;
+      ctx.fillRect(-10, 10 + legSwing * 0.4, 8, 12 - legSwing * 0.4);
+      ctx.fillRect(2, 10 - legSwing * 0.4, 8, 12 + legSwing * 0.4);
+
+      // 상의
+      ctx.fillStyle = costume.shirtColor;
+      ctx.beginPath();
+      ctx.roundRect(-12, -2, 24, 15, 5);
+      ctx.fill();
+
+      // 얼굴
+      ctx.fillStyle = "#fed7aa";
+      ctx.beginPath();
+      ctx.arc(0, -10, 11, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 눈
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(4, -13, 3.5, 5);
+
+      // 모자
+      ctx.fillStyle = costume.hatColor;
+      ctx.beginPath();
+      ctx.arc(0, -14, 11.5, Math.PI, 0);
+      ctx.fill();
+      ctx.fillRect(-6, -15, 20, 4);
+
+      // 로열 골드 전용 왕관 포인트
+      if (costume.crown) {
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.moveTo(-7, -23);
+        ctx.lineTo(-4, -31);
+        ctx.lineTo(0, -25);
+        ctx.lineTo(4, -31);
+        ctx.lineTo(7, -23);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 8. 메인 루프 및 입력 이벤트
+    // =========================================================================
+    let lastTimestamp = performance.now();
+
+    function gameLoop(now) {
+      const dt = Math.min(0.05, (now - lastTimestamp) / 1000);
+      lastTimestamp = now;
+
+      if (gameState.phase === "playing") {
+        updatePlaying(dt);
+      } else {
+        gameState.timeElapsed += dt;
+        updateWeather(dt);
+        for (const coin of coins) {
+          if (!coin.collected) coin.bobPhase += dt * 3;
+        }
+      }
+
+      drawScene();
+      requestAnimationFrame(gameLoop);
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (document.activeElement === nicknameInput) return;
+      if (gameState.phase === "wardrobe" && e.code === "Escape") {
+        closeWardrobe();
+        return;
+      }
+
+      if (e.code === "ArrowLeft" || e.code === "KeyA") {
+        input.left = true;
+        e.preventDefault();
+      } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+        input.right = true;
+        e.preventDefault();
+      } else if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
+        if (!e.repeat && gameState.phase === "playing") {
+          input.jumpPressed = true;
+        }
+        e.preventDefault();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") {
+        input.left = false;
+      } else if (e.code === "ArrowRight" || e.code === "KeyD") {
+        input.right = false;
+      }
+    });
+
+    function bindHoldButton(btnEl, onDown, onUp) {
+      const press = (e) => {
+        e.preventDefault();
+        btnEl.classList.add("active");
+        onDown();
+      };
+      const release = (e) => {
+        e.preventDefault();
+        btnEl.classList.remove("active");
+        if (onUp) onUp();
+      };
+
+      btnEl.addEventListener("pointerdown", press);
+      btnEl.addEventListener("pointerup", release);
+      btnEl.addEventListener("pointerleave", release);
+      btnEl.addEventListener("pointercancel", release);
+    }
+
+    bindHoldButton(
+      document.getElementById("btn-left"),
+      () => { input.left = true; },
+      () => { input.left = false; }
+    );
+
+    bindHoldButton(
+      document.getElementById("btn-right"),
+      () => { input.right = true; },
+      () => { input.right = false; }
+    );
+
+    bindHoldButton(
+      document.getElementById("btn-jump"),
+      () => {
+        if (gameState.phase === "playing") {
+          input.jumpPressed = true;
+        }
+      },
+      null
+    );
+
+    startBtn.addEventListener("click", startNewGame);
+    restartBtn.addEventListener("click", startNewGame);
+
+    buildStage(1);
+    gameState.phase = "start";
+    renderWardrobeUI();
+    fetchRanking();
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>
